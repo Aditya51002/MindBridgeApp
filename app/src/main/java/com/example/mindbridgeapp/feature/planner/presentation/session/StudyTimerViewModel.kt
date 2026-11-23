@@ -1,0 +1,178 @@
+package com.example.mindbridgeapp.feature.planner.presentation.session
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.mindbridgeapp.core.common.Result
+import com.example.mindbridgeapp.feature.auth.domain.usecase.ObserveAuthSessionUseCase
+import com.example.mindbridgeapp.feature.planner.domain.model.SessionStatus
+import com.example.mindbridgeapp.feature.planner.domain.model.SessionType
+import com.example.mindbridgeapp.feature.planner.domain.model.StudySession
+import com.example.mindbridgeapp.feature.planner.domain.timer.TimerCalculator
+import com.example.mindbridgeapp.feature.planner.domain.timer.TimerState
+import com.example.mindbridgeapp.feature.planner.domain.usecase.CancelSessionUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.FinishSessionUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.GetActiveSessionUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.GetSessionByIdUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.GetStudyHistoryUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.PauseSessionUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.ResumeSessionUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.StartStudySessionUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class StudyTimerViewModel @Inject constructor(
+    private val observeAuthSessionUseCase: ObserveAuthSessionUseCase,
+    private val getActiveSessionUseCase: GetActiveSessionUseCase,
+    private val getSessionByIdUseCase: GetSessionByIdUseCase,
+    private val getStudyHistoryUseCase: GetStudyHistoryUseCase,
+    private val startStudySessionUseCase: StartStudySessionUseCase,
+    private val pauseSessionUseCase: PauseSessionUseCase,
+    private val resumeSessionUseCase: ResumeSessionUseCase,
+    private val finishSessionUseCase: FinishSessionUseCase,
+    private val cancelSessionUseCase: CancelSessionUseCase
+) : ViewModel() {
+
+    private val _timerTick = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(1000L)
+        }
+    }
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    val activeSession: StateFlow<StudySession?> = observeAuthSessionUseCase()
+        .flatMapLatest { session ->
+            val userId = session.userId.orEmpty()
+            if (userId.isEmpty()) flowOf(null) else getActiveSessionUseCase(userId)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null
+        )
+
+    val timerState: StateFlow<TimerState?> = activeSession
+        .flatMapLatest { session ->
+            if (session == null) {
+                flowOf(null)
+            } else {
+                _timerTick.flatMapLatest { now ->
+                    flowOf(
+                        TimerCalculator.calculateState(
+                            startedAt = session.startedAt,
+                            plannedDurationMinutes = session.plannedDurationMinutes,
+                            accumulatedPausedDurationMillis = session.accumulatedPausedDurationMillis,
+                            lastPausedAt = session.lastPausedAt,
+                            status = session.status,
+                            currentTimeMillis = now
+                        )
+                    )
+                }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null
+        )
+
+    val completedHistory: StateFlow<List<StudySession>> = observeAuthSessionUseCase()
+        .flatMapLatest { session ->
+            val userId = session.userId.orEmpty()
+            if (userId.isEmpty()) flowOf(emptyList()) else getStudyHistoryUseCase(userId)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    fun startSession(
+        taskId: String?,
+        subjectId: String?,
+        title: String,
+        durationMinutes: Int = 25,
+        sessionType: SessionType = SessionType.FOCUS
+    ) {
+        viewModelScope.launch {
+            val session = observeAuthSessionUseCase().first()
+            val userId = session.userId.orEmpty()
+            val result = startStudySessionUseCase(
+                userId = userId,
+                taskId = taskId,
+                subjectId = subjectId,
+                title = title.ifBlank { "Study Session" },
+                plannedDurationMinutes = durationMinutes,
+                sessionType = sessionType
+            )
+            if (result is Result.Error) {
+                _errorMessage.value = result.message
+            }
+        }
+    }
+
+    fun pauseSession(sessionId: String) {
+        viewModelScope.launch {
+            val session = observeAuthSessionUseCase().first()
+            val userId = session.userId.orEmpty()
+            pauseSessionUseCase(userId, sessionId)
+        }
+    }
+
+    fun resumeSession(sessionId: String) {
+        viewModelScope.launch {
+            val session = observeAuthSessionUseCase().first()
+            val userId = session.userId.orEmpty()
+            resumeSessionUseCase(userId, sessionId)
+        }
+    }
+
+    fun finishSession(sessionId: String, onFinished: () -> Unit) {
+        viewModelScope.launch {
+            val session = observeAuthSessionUseCase().first()
+            val userId = session.userId.orEmpty()
+            val result = finishSessionUseCase(userId, sessionId)
+            if (result is Result.Success) {
+                onFinished()
+            }
+        }
+    }
+
+    fun cancelSession(sessionId: String, onCancelled: () -> Unit) {
+        viewModelScope.launch {
+            val session = observeAuthSessionUseCase().first()
+            val userId = session.userId.orEmpty()
+            cancelSessionUseCase(userId, sessionId)
+            onCancelled()
+        }
+    }
+
+    fun getSessionById(sessionId: String): StateFlow<StudySession?> {
+        return observeAuthSessionUseCase()
+            .flatMapLatest { session ->
+                val userId = session.userId.orEmpty()
+                if (userId.isEmpty()) flowOf(null) else getSessionByIdUseCase(userId, sessionId)
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
+    fun clearError() {
+        _errorMessage.value = null
+    }
+}
