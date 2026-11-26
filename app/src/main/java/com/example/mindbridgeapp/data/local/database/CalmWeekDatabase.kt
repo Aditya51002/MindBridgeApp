@@ -9,12 +9,14 @@ import com.example.mindbridgeapp.data.local.dao.ChatDao
 import com.example.mindbridgeapp.data.local.dao.MoodDao
 import com.example.mindbridgeapp.data.local.dao.PlannerDao
 import com.example.mindbridgeapp.data.local.dao.RecommendationDao
+import com.example.mindbridgeapp.data.local.dao.StudyPlanDao
 import com.example.mindbridgeapp.data.local.entity.AssessmentAnswerEntity
 import com.example.mindbridgeapp.data.local.entity.AssessmentEntity
 import com.example.mindbridgeapp.data.local.entity.ChatMessageEntity
 import com.example.mindbridgeapp.data.local.entity.ConversationEntity
 import com.example.mindbridgeapp.data.local.entity.MoodEntity
 import com.example.mindbridgeapp.data.local.entity.StudySessionEntity
+import com.example.mindbridgeapp.data.local.entity.StudyPlanEntity
 import com.example.mindbridgeapp.data.local.entity.StudyTaskEntity
 import com.example.mindbridgeapp.data.local.entity.SubjectEntity
 import com.example.mindbridgeapp.data.local.entity.WellnessRecommendationEntity
@@ -29,9 +31,10 @@ import com.example.mindbridgeapp.data.local.entity.WellnessRecommendationEntity
         StudySessionEntity::class,
         ConversationEntity::class,
         ChatMessageEntity::class,
-        WellnessRecommendationEntity::class
+        WellnessRecommendationEntity::class,
+        StudyPlanEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class CalmWeekDatabase : RoomDatabase() {
@@ -40,6 +43,7 @@ abstract class CalmWeekDatabase : RoomDatabase() {
     abstract fun plannerDao(): PlannerDao
     abstract fun chatDao(): ChatDao
     abstract fun recommendationDao(): RecommendationDao
+    abstract fun studyPlanDao(): StudyPlanDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -187,6 +191,33 @@ abstract class CalmWeekDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_messages_conversationId` ON `chat_messages` (`conversationId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_messages_createdAt` ON `chat_messages` (`createdAt`)")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `study_plans` (
+                        `id` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT,
+                        `status` TEXT NOT NULL,
+                        `source` TEXT NOT NULL,
+                        `generationId` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `acceptedAt` INTEGER,
+                        `timezone` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_study_plans_userId` ON `study_plans` (`userId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_study_plans_status` ON `study_plans` (`status`)")
+                db.execSQL("ALTER TABLE `study_tasks` ADD COLUMN `studyPlanId` TEXT")
+                db.execSQL("ALTER TABLE `study_tasks` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'MANUAL'")
             }
         }
 

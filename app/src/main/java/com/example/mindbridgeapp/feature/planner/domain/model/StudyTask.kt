@@ -15,5 +15,7 @@ data class StudyTask(
     val status: TaskStatus = TaskStatus.PENDING,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val completedAt: Long? = null
+    val completedAt: Long? = null,
+    val studyPlanId: String? = null,
+    val source: String = "MANUAL"
 )

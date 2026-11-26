@@ -48,7 +48,9 @@ fun StudyTaskEntity.toDomain(subjectMap: Map<String, SubjectEntity> = emptyMap()
         status = TaskStatus.fromName(status),
         createdAt = createdAt,
         updatedAt = updatedAt,
-        completedAt = completedAt
+        completedAt = completedAt,
+        studyPlanId = studyPlanId,
+        source = source
     )
 }
 
@@ -65,7 +67,9 @@ fun StudyTask.toEntity(): StudyTaskEntity = StudyTaskEntity(
     status = status.name,
     createdAt = createdAt,
     updatedAt = updatedAt,
-    completedAt = completedAt
+    completedAt = completedAt,
+    studyPlanId = studyPlanId,
+    source = source
 )
 
 fun StudySessionEntity.toDomain(): StudySession = StudySession(

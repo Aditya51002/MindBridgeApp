@@ -26,5 +26,7 @@ data class StudyTaskEntity(
     val status: String, // PENDING, IN_PROGRESS, COMPLETED, CANCELLED
     val createdAt: Long,
     val updatedAt: Long,
-    val completedAt: Long?
+    val completedAt: Long?,
+    val studyPlanId: String? = null,
+    val source: String = "MANUAL"
 )
