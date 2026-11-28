@@ -1,6 +1,9 @@
 package com.example.mindbridgeapp.feature.chatbot.data.remote
 
 import com.example.mindbridgeapp.feature.chatbot.domain.safety.AISafetyEngine
+import java.util.UUID
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 object MockAIGateway {
 
@@ -12,11 +15,21 @@ object MockAIGateway {
         val lower = userMessage.lowercase()
         val contextPrefix = if (!contextSummary.isNullOrBlank()) "[$contextSummary]\n\n" else ""
 
+        if (lower.contains("plan") || lower.contains("timetable") || lower.contains("schedule")) {
+            val req = GeneratePlanRequest(
+                studentRequirements = userMessage,
+                existingSubjects = emptyList(),
+                availabilityContext = "5 hours daily"
+            )
+            val plan = MockStudyPlanGenerator.generateMockPlan(req)
+            return Json.encodeToString(plan)
+        }
+
         val body = when {
             lower.contains("stressed") || lower.contains("exam") || lower.contains("anxious") -> {
                 "Exam pressure can feel heavy, especially when deadlines stack up. A great first step is to pick one topic and focus on a single 25-minute study block. Would you like help breaking down your study plan into smaller steps?"
             }
-            lower.contains("routine") || lower.contains("organize") || lower.contains("schedule") -> {
+            lower.contains("routine") || lower.contains("organize") -> {
                 "Building a balanced study routine is all about consistency and adequate rest. Try scheduling 2-3 focused study blocks each day with 5-minute stretch breaks in between. How many hours are you aiming to study today?"
             }
             lower.contains("relaxation") || lower.contains("relax") || lower.contains("breathing") -> {

@@ -58,6 +58,10 @@ import com.example.mindbridgeapp.feature.chatbot.domain.model.ChatMessage
 import com.example.mindbridgeapp.feature.chatbot.domain.model.Conversation
 import com.example.mindbridgeapp.feature.chatbot.domain.model.MessageRole
 import com.example.mindbridgeapp.feature.chatbot.presentation.ChatViewModel
+import com.example.mindbridgeapp.feature.planner.domain.model.GeneratedStudyPlan
+import com.example.mindbridgeapp.feature.planner.presentation.studyplan.StudyPlanPreviewCard
+import com.example.mindbridgeapp.feature.planner.presentation.studyplan.StudyPlanPreviewViewModel
+import kotlinx.serialization.json.Json
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -74,23 +78,29 @@ val defaultSuggestedPrompts = listOf(
 fun ChatRoute(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ChatViewModel = hiltViewModel()
+    chatViewModel: ChatViewModel = hiltViewModel(),
+    studyPlanViewModel: StudyPlanPreviewViewModel = hiltViewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val conversations by viewModel.conversations.collectAsStateWithLifecycle()
-    val messages by viewModel.currentMessages.collectAsStateWithLifecycle()
+    val uiState by chatViewModel.uiState.collectAsStateWithLifecycle()
+    val conversations by chatViewModel.conversations.collectAsStateWithLifecycle()
+    val messages by chatViewModel.currentMessages.collectAsStateWithLifecycle()
+    val studyPlanState by studyPlanViewModel.uiState.collectAsStateWithLifecycle()
 
     ChatScreen(
         uiState = uiState,
         conversations = conversations,
         messages = messages,
-        onSendMessage = { viewModel.sendMessage(it) },
-        onStartNewChat = { viewModel.startNewConversation() },
-        onSelectConversation = { viewModel.selectConversation(it) },
-        onDeleteConversation = { viewModel.deleteConversation(it) },
-        onToggleMoodContext = { viewModel.toggleMoodContext(it) },
-        onToggleAssessmentContext = { viewModel.toggleAssessmentContext(it) },
-        onToggleStudyContext = { viewModel.toggleStudyContext(it) },
+        studyPlanState = studyPlanState,
+        onSendMessage = { chatViewModel.sendMessage(it) },
+        onStartNewChat = { chatViewModel.startNewConversation() },
+        onSelectConversation = { chatViewModel.selectConversation(it) },
+        onDeleteConversation = { chatViewModel.deleteConversation(it) },
+        onToggleMoodContext = { chatViewModel.toggleMoodContext(it) },
+        onToggleAssessmentContext = { chatViewModel.toggleAssessmentContext(it) },
+        onToggleStudyContext = { chatViewModel.toggleStudyContext(it) },
+        onAcceptPlan = { studyPlanViewModel.acceptPlan() },
+        onRejectPlan = { studyPlanViewModel.rejectPlan() },
+        onRemoveSession = { studyPlanViewModel.removeSession(it) },
         onBackClick = onBackClick,
         modifier = modifier
     )
@@ -102,6 +112,7 @@ fun ChatScreen(
     uiState: com.example.mindbridgeapp.feature.chatbot.presentation.ChatUiState,
     conversations: List<Conversation>,
     messages: List<ChatMessage>,
+    studyPlanState: com.example.mindbridgeapp.feature.planner.presentation.studyplan.StudyPlanPreviewUiState,
     onSendMessage: (String) -> Unit,
     onStartNewChat: () -> Unit,
     onSelectConversation: (String) -> Unit,
@@ -109,6 +120,9 @@ fun ChatScreen(
     onToggleMoodContext: (Boolean) -> Unit,
     onToggleAssessmentContext: (Boolean) -> Unit,
     onToggleStudyContext: (Boolean) -> Unit,
+    onAcceptPlan: () -> Unit,
+    onRejectPlan: () -> Unit,
+    onRemoveSession: (String) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -117,6 +131,8 @@ fun ChatScreen(
     var showSettingsSheet by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+
+    val jsonParser = remember { Json { ignoreUnknownKeys = true } }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -305,7 +321,32 @@ fun ChatScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(messages, key = { it.id }) { message ->
-                        ChatMessageBubble(message = message)
+                        if (message.role == MessageRole.ASSISTANT && message.content.trim().startsWith("{") && message.content.contains("planId")) {
+                            // Try parsing as Study Plan
+                            val parsedPlan = try {
+                                jsonParser.decodeFromString<GeneratedStudyPlan>(message.content.trim())
+                            } catch (_: Exception) { null }
+
+                            if (parsedPlan != null) {
+                                // Provide an interactive UI for the generated plan if it's the latest,
+                                // or just display it statically if it's history.
+                                val isActivePlan = message.id == messages.lastOrNull()?.id && !studyPlanState.isAccepted && !studyPlanState.isRejected
+
+                                StudyPlanPreviewCard(
+                                    plan = parsedPlan,
+                                    isLoading = studyPlanState.isLoading && isActivePlan,
+                                    errorMessage = if (isActivePlan) studyPlanState.errorMessage else null,
+                                    onAccept = onAcceptPlan,
+                                    onReject = onRejectPlan,
+                                    onRemoveSession = onRemoveSession,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                            } else {
+                                ChatMessageBubble(message = message)
+                            }
+                        } else {
+                            ChatMessageBubble(message = message)
+                        }
                     }
 
                     if (uiState.isSending) {

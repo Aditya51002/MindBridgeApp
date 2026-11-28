@@ -32,4 +32,9 @@ interface AIApiService {
     suspend fun deleteConversation(
         @Path("conversationId") conversationId: String
     ): Response<Unit>
+
+    @POST("api/v1/ai/study-plans/generate")
+    suspend fun generateStudyPlan(
+        @Body request: GeneratePlanRequest
+    ): Response<GeneratePlanResponse>
 }

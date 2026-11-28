@@ -7,6 +7,7 @@ import com.example.mindbridgeapp.feature.auth.domain.usecase.ObserveAuthSessionU
 import com.example.mindbridgeapp.feature.planner.domain.model.SessionStatus
 import com.example.mindbridgeapp.feature.planner.domain.model.SessionType
 import com.example.mindbridgeapp.feature.planner.domain.model.StudySession
+import com.example.mindbridgeapp.feature.planner.domain.preferences.TimerPreferences
 import com.example.mindbridgeapp.feature.planner.domain.timer.TimerCalculator
 import com.example.mindbridgeapp.feature.planner.domain.timer.TimerState
 import com.example.mindbridgeapp.feature.planner.domain.usecase.CancelSessionUseCase
@@ -14,9 +15,11 @@ import com.example.mindbridgeapp.feature.planner.domain.usecase.FinishSessionUse
 import com.example.mindbridgeapp.feature.planner.domain.usecase.GetActiveSessionUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.GetSessionByIdUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.GetStudyHistoryUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.GetTimerPreferencesUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.PauseSessionUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.ResumeSessionUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.StartStudySessionUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.UpdateTimerPreferencesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -43,18 +46,23 @@ class StudyTimerViewModel @Inject constructor(
     private val pauseSessionUseCase: PauseSessionUseCase,
     private val resumeSessionUseCase: ResumeSessionUseCase,
     private val finishSessionUseCase: FinishSessionUseCase,
-    private val cancelSessionUseCase: CancelSessionUseCase
+    private val cancelSessionUseCase: CancelSessionUseCase,
+    private val getTimerPreferencesUseCase: GetTimerPreferencesUseCase,
+    private val updateTimerPreferencesUseCase: UpdateTimerPreferencesUseCase
 ) : ViewModel() {
 
     private val _timerTick = flow {
         while (true) {
             emit(System.currentTimeMillis())
-            delay(1000L)
+            delay(100L) // 100ms for smooth progress rings
         }
     }
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    val preferences: StateFlow<TimerPreferences> = getTimerPreferencesUseCase()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimerPreferences())
 
     val activeSession: StateFlow<StudySession?> = observeAuthSessionUseCase()
         .flatMapLatest { session ->
@@ -170,6 +178,12 @@ class StudyTimerViewModel @Inject constructor(
                 if (userId.isEmpty()) flowOf(null) else getSessionByIdUseCase(userId, sessionId)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
+    fun updatePreferences(prefs: TimerPreferences) {
+        viewModelScope.launch {
+            updateTimerPreferencesUseCase(prefs)
+        }
     }
 
     fun clearError() {
