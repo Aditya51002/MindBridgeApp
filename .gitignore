@@ -1,0 +1,28 @@
+# Gradle files
+.gradle/
+build/
+**/build/
+
+# Local configuration
+local.properties
+.env
+**/.env
+
+# IDE files
+.idea/
+*.iml
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS specific files
+.DS_Store
+Thumbs.db
+
+# Keystore and Secrets
+*.jks
+*.keystore
+*.pepk
+google-services.json
+secrets.properties
