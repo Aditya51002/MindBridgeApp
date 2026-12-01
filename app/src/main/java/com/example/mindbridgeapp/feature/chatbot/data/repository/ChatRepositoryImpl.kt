@@ -20,6 +20,7 @@ import com.example.mindbridgeapp.feature.chatbot.domain.repository.ChatRepositor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -34,13 +35,14 @@ class ChatRepositoryImpl @Inject constructor(
 ) : ChatRepository {
 
     override fun getConversations(userId: String): Flow<List<Conversation>> {
-        val effectiveUserId = userId.ifEmpty { "default_user" }
-        return chatDao.getConversationsForUser(effectiveUserId).map { list ->
+        if (userId.isBlank()) return flowOf(emptyList())
+        return chatDao.getConversationsForUser(userId).map { list ->
             list.map { it.toDomain() }
         }
     }
 
     override fun getMessages(userId: String, conversationId: String): Flow<List<ChatMessage>> {
+        if (userId.isBlank()) return flowOf(emptyList())
         return chatDao.getMessagesForConversation(conversationId).map { list ->
             list.map { it.toDomain() }
         }
@@ -50,16 +52,16 @@ class ChatRepositoryImpl @Inject constructor(
         userId: String,
         initialTitle: String?
     ): Result<Conversation> {
+        if (userId.isBlank()) return Result.Error(message = "User is not authenticated.")
         return withContext(Dispatchers.IO) {
             try {
-                val effectiveUserId = userId.ifEmpty { "default_user" }
                 val now = System.currentTimeMillis()
                 val title = initialTitle ?: "Wellness Chat"
                 val conversationId = UUID.randomUUID().toString()
 
                 val entity = ConversationEntity(
                     id = conversationId,
-                    userId = effectiveUserId,
+                    userId = userId,
                     title = title,
                     createdAt = now,
                     updatedAt = now
@@ -87,13 +89,13 @@ class ChatRepositoryImpl @Inject constructor(
         content: String,
         contextPreferences: ChatContextPreferences
     ): Result<ChatMessage> {
+        if (userId.isBlank()) return Result.Error(message = "User is not authenticated.")
         return withContext(Dispatchers.IO) {
             try {
                 if (content.isBlank()) {
                     return@withContext Result.Error(message = "Message cannot be empty.")
                 }
 
-                val effectiveUserId = userId.ifEmpty { "default_user" }
                 val now = System.currentTimeMillis()
                 val userMsgId = UUID.randomUUID().toString()
 
@@ -101,7 +103,7 @@ class ChatRepositoryImpl @Inject constructor(
                 val userMessageEntity = ChatMessageEntity(
                     id = userMsgId,
                     conversationId = conversationId,
-                    userId = effectiveUserId,
+                    userId = userId,
                     role = MessageRole.USER.value,
                     content = content.trim(),
                     createdAt = now
@@ -109,7 +111,7 @@ class ChatRepositoryImpl @Inject constructor(
                 chatDao.insertMessage(userMessageEntity)
 
                 // Update conversation timestamp
-                val conversation = chatDao.getConversationById(conversationId, effectiveUserId).first()
+                val conversation = chatDao.getConversationById(conversationId, userId).first()
                 if (conversation != null) {
                     chatDao.updateConversation(conversation.copy(updatedAt = now))
                 }
@@ -117,7 +119,7 @@ class ChatRepositoryImpl @Inject constructor(
                 // Build context summary
                 val contextSummary = try {
                     contextBuilder.buildContextSummary(
-                        userId = effectiveUserId,
+                        userId = userId,
                         preferences = contextPreferences,
                         todayLocalDate = DateUtils.getTodayLocalDate()
                     )
@@ -156,7 +158,7 @@ class ChatRepositoryImpl @Inject constructor(
                 val assistantMessageEntity = ChatMessageEntity(
                     id = assistantMsgId,
                     conversationId = conversationId,
-                    userId = effectiveUserId,
+                    userId = userId,
                     role = MessageRole.ASSISTANT.value,
                     content = assistantContent,
                     createdAt = System.currentTimeMillis()
@@ -175,10 +177,10 @@ class ChatRepositoryImpl @Inject constructor(
         userId: String,
         conversationId: String
     ): Result<Unit> {
+        if (userId.isBlank()) return Result.Error(message = "User is not authenticated.")
         return withContext(Dispatchers.IO) {
             try {
-                val effectiveUserId = userId.ifEmpty { "default_user" }
-                chatDao.deleteConversation(conversationId, effectiveUserId)
+                chatDao.deleteConversation(conversationId, userId)
                 try {
                     apiService.deleteConversation(conversationId)
                 } catch (_: Throwable) {

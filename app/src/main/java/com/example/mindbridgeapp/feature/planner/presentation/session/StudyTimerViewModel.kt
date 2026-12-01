@@ -19,8 +19,14 @@ import com.example.mindbridgeapp.feature.planner.domain.usecase.GetTimerPreferen
 import com.example.mindbridgeapp.feature.planner.domain.usecase.PauseSessionUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.ResumeSessionUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.StartStudySessionUseCase
+import android.content.Context
+import com.example.mindbridgeapp.feature.notifications.NotificationHistoryStore
 import com.example.mindbridgeapp.feature.planner.domain.usecase.UpdateTimerPreferencesUseCase
+import com.example.mindbridgeapp.feature.planner.reminder.StudyNotificationHelper
+import com.example.mindbridgeapp.feature.planner.reminder.StudyTimerAlarmScheduler
+import com.example.mindbridgeapp.feature.planner.reminder.TimerAlarmStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +54,11 @@ class StudyTimerViewModel @Inject constructor(
     private val finishSessionUseCase: FinishSessionUseCase,
     private val cancelSessionUseCase: CancelSessionUseCase,
     private val getTimerPreferencesUseCase: GetTimerPreferencesUseCase,
-    private val updateTimerPreferencesUseCase: UpdateTimerPreferencesUseCase
+    private val updateTimerPreferencesUseCase: UpdateTimerPreferencesUseCase,
+    private val alarmScheduler: StudyTimerAlarmScheduler,
+    private val alarmStorage: TimerAlarmStorage,
+    private val notificationHistoryStore: NotificationHistoryStore,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
     private val _timerTick = flow {
@@ -60,6 +70,9 @@ class StudyTimerViewModel @Inject constructor(
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    private val _exactAlarmFallbackActive = MutableStateFlow(false)
+    val exactAlarmFallbackActive: StateFlow<Boolean> = _exactAlarmFallbackActive.asStateFlow()
 
     val preferences: StateFlow<TimerPreferences> = getTimerPreferencesUseCase()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimerPreferences())
@@ -129,7 +142,17 @@ class StudyTimerViewModel @Inject constructor(
                 plannedDurationMinutes = durationMinutes,
                 sessionType = sessionType
             )
-            if (result is Result.Error) {
+            if (result is Result.Success) {
+                val precision = alarmScheduler.scheduleForSession(
+                    sessionId = result.data.id,
+                    userId = userId,
+                    title = result.data.title,
+                    sessionType = result.data.sessionType,
+                    remainingMillis = durationMinutes * 60_000L,
+                    durationMinutes = durationMinutes
+                )
+                _exactAlarmFallbackActive.value = precision == com.example.mindbridgeapp.feature.planner.reminder.AlarmSchedulePrecision.INEXACT_FALLBACK
+            } else if (result is Result.Error) {
                 _errorMessage.value = result.message
             }
         }
@@ -139,7 +162,21 @@ class StudyTimerViewModel @Inject constructor(
         viewModelScope.launch {
             val session = observeAuthSessionUseCase().first()
             val userId = session.userId.orEmpty()
-            pauseSessionUseCase(userId, sessionId)
+            val result = pauseSessionUseCase(userId, sessionId)
+            if (result is Result.Success) {
+                val paused = result.data
+                val state = TimerCalculator.calculateState(
+                    startedAt = paused.startedAt,
+                    plannedDurationMinutes = paused.plannedDurationMinutes,
+                    accumulatedPausedDurationMillis = paused.accumulatedPausedDurationMillis,
+                    lastPausedAt = paused.lastPausedAt,
+                    status = paused.status
+                )
+                alarmScheduler.pauseAlarm(
+                    sessionId = paused.id,
+                    remainingMillis = state.remainingMillis
+                )
+            }
         }
     }
 
@@ -147,16 +184,66 @@ class StudyTimerViewModel @Inject constructor(
         viewModelScope.launch {
             val session = observeAuthSessionUseCase().first()
             val userId = session.userId.orEmpty()
-            resumeSessionUseCase(userId, sessionId)
+            val result = resumeSessionUseCase(userId, sessionId)
+            if (result is Result.Success) {
+                val resumed = result.data
+                val state = TimerCalculator.calculateState(
+                    startedAt = resumed.startedAt,
+                    plannedDurationMinutes = resumed.plannedDurationMinutes,
+                    accumulatedPausedDurationMillis = resumed.accumulatedPausedDurationMillis,
+                    lastPausedAt = resumed.lastPausedAt,
+                    status = resumed.status
+                )
+                val precision = alarmScheduler.scheduleForSession(
+                    sessionId = resumed.id,
+                    userId = userId,
+                    title = resumed.title,
+                    sessionType = resumed.sessionType,
+                    remainingMillis = state.remainingMillis,
+                    durationMinutes = resumed.plannedDurationMinutes
+                )
+                _exactAlarmFallbackActive.value = precision == com.example.mindbridgeapp.feature.planner.reminder.AlarmSchedulePrecision.INEXACT_FALLBACK
+            }
         }
     }
 
-    fun finishSession(sessionId: String, onFinished: () -> Unit) {
+    fun finishSession(
+        sessionId: String,
+        notifyIfNaturalCompletion: Boolean = false,
+        onFinished: () -> Unit
+    ) {
         viewModelScope.launch {
+            alarmScheduler.cancelAlarm()
             val session = observeAuthSessionUseCase().first()
             val userId = session.userId.orEmpty()
             val result = finishSessionUseCase(userId, sessionId)
             if (result is Result.Success) {
+                val finished = result.data
+                if (notifyIfNaturalCompletion && alarmStorage.tryMarkSessionNotified(finished.id)) {
+                    val prefs = preferences.value
+                    val isBreak = finished.sessionType == SessionType.SHORT_BREAK ||
+                        finished.sessionType == SessionType.LONG_BREAK
+                    val title = if (isBreak) "Break time is over!" else "Study session completed!"
+                    val body = if (isBreak) {
+                        "Hope you feel refreshed. Ready to get back to studying?"
+                    } else {
+                        "Great work on ${finished.title}! Your study block is complete. Time to take a short break."
+                    }
+                    notificationHistoryStore.addNotification(
+                        id = "timer_${finished.id}",
+                        title = title,
+                        message = body,
+                        type = if (isBreak) "BREAK_COMPLETE" else "STUDY_COMPLETE"
+                    )
+                    StudyNotificationHelper.showTimerCompletionNotification(
+                        context = appContext,
+                        sessionId = finished.id,
+                        sessionTitle = finished.title,
+                        sessionType = finished.sessionType,
+                        soundEnabled = prefs.completionSoundEnabled,
+                        vibrationEnabled = prefs.completionVibrationEnabled
+                    )
+                }
                 onFinished()
             }
         }
@@ -164,6 +251,7 @@ class StudyTimerViewModel @Inject constructor(
 
     fun cancelSession(sessionId: String, onCancelled: () -> Unit) {
         viewModelScope.launch {
+            alarmScheduler.cancelAlarm()
             val session = observeAuthSessionUseCase().first()
             val userId = session.userId.orEmpty()
             cancelSessionUseCase(userId, sessionId)

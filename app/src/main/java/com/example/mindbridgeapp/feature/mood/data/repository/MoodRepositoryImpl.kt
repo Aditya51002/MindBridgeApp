@@ -1,6 +1,8 @@
 package com.example.mindbridgeapp.feature.mood.data.repository
 
 import com.example.mindbridgeapp.core.common.Result
+import com.example.mindbridgeapp.core.sync.RemoteMoodDto
+import com.example.mindbridgeapp.core.sync.SyncRepository
 import com.example.mindbridgeapp.data.local.dao.MoodDao
 import com.example.mindbridgeapp.data.local.entity.MoodEntity
 import com.example.mindbridgeapp.feature.mood.data.mapper.toDomain
@@ -9,13 +11,17 @@ import com.example.mindbridgeapp.feature.mood.domain.model.MoodType
 import com.example.mindbridgeapp.feature.mood.domain.repository.MoodRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class MoodRepositoryImpl @Inject constructor(
-    private val moodDao: MoodDao
+    private val moodDao: MoodDao,
+    private val syncRepository: SyncRepository,
+    private val json: Json
 ) : MoodRepository {
 
     override fun getTodayMood(userId: String, localDate: String): Flow<MoodEntryDomain?> {
@@ -78,6 +84,23 @@ class MoodRepositoryImpl @Inject constructor(
             }
 
             moodDao.insertOrUpdate(entityToSave)
+            val dto = RemoteMoodDto(
+                id = entityToSave.id,
+                mood = entityToSave.mood,
+                intensity = entityToSave.intensity,
+                note = entityToSave.note,
+                localDate = entityToSave.localDate,
+                createdAt = entityToSave.createdAt,
+                updatedAt = entityToSave.updatedAt
+            )
+            syncRepository.enqueueChange(
+                userId = userId,
+                entityType = "MOOD",
+                entityId = entityToSave.id,
+                operation = if (existing != null) "UPDATE" else "CREATE",
+                payloadJson = json.encodeToString(dto),
+                clientUpdatedAt = now
+            )
             Result.Success(entityToSave.toDomain())
         } catch (e: Exception) {
             Result.Error(e, "Failed to save mood entry: ${e.message}")

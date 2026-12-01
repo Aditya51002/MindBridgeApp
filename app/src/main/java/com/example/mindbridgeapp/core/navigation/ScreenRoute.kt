@@ -25,8 +25,9 @@ sealed class ScreenRoute(val route: String, val title: String) {
     }
     data object StudyHistory : ScreenRoute("study_history", "Study History")
     data object Insights : ScreenRoute("insights", "Wellness Insights")
-    data object NearbySupport : ScreenRoute("nearby_support", "Nearby Support Resources")
-    data object AISupport : ScreenRoute("ai_support", "CalmWeek AI Assistant")
-    data object Profile : ScreenRoute("profile", "Student Profile")
-    data object DesignSystemShowcase : ScreenRoute("design_system_showcase", "Design System Showcase")
+    data object AISupport : ScreenRoute("ai_support", "AI Companion")
+    data object CalmCorner : ScreenRoute("calm_corner", "Calm Corner")
+    data object ExamJournal : ScreenRoute("exam_journal", "Exam Stress Journal")
+    data object Notifications : ScreenRoute("notifications", "Notifications")
+    data object Profile : ScreenRoute("profile", "Profile & Settings")
 }

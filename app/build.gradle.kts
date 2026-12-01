@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.datastore.preferences)
+    implementation(libs.androidx.work.runtime.ktx)
 
     // Image Loading
     implementation(libs.coil.compose)

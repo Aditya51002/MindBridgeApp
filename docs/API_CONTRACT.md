@@ -21,9 +21,12 @@ This document is the single source of truth for REST API endpoints, request/resp
 
 | Area | Method & Path | Status | Source of Truth |
 | --- | --- | --- | --- |
-| Auth | `POST /api/v1/auth/register` | LOCAL ONLY / PLANNED | `AuthLocalDataSource.kt` |
-| Auth | `POST /api/v1/auth/login` | LOCAL ONLY / PLANNED | `AuthLocalDataSource.kt` |
-| Auth | `POST /api/v1/auth/reset-password` | LOCAL ONLY / PLANNED | `AuthLocalDataSource.kt` |
+| Auth | `POST /api/v1/auth/register` | ANDROID CONTRACT | `AuthApiService.kt` |
+| Auth | `POST /api/v1/auth/login` | ANDROID CONTRACT | `AuthApiService.kt` |
+| Auth | `POST /api/v1/auth/reset-password` | ANDROID CONTRACT | `AuthApiService.kt` |
+| Auth | `GET /api/v1/auth/me` | PLANNED (External Backend) | External Backend |
+| Sync | `POST /api/v1/sync/push` | ANDROID CONTRACT | `SyncApiService.kt` |
+| Sync | `GET /api/v1/sync/pull?since=` | ANDROID CONTRACT | `SyncApiService.kt` |
 | AI Chat | `POST /api/v1/ai/conversations` | ANDROID CONTRACT | `AIApiService.kt` |
 | AI Chat | `GET /api/v1/ai/conversations` | ANDROID CONTRACT | `AIApiService.kt` |
 | AI Chat | `GET /api/v1/ai/conversations/{conversationId}/messages` | ANDROID CONTRACT | `AIApiService.kt` |
@@ -31,13 +34,17 @@ This document is the single source of truth for REST API endpoints, request/resp
 | AI Chat | `DELETE /api/v1/ai/conversations/{conversationId}` | ANDROID CONTRACT | `AIApiService.kt` |
 | Study Planner AI | `POST /api/v1/ai/study-plans/generate` | ANDROID CONTRACT | `AIApiService.kt` |
 | Support Resources | `POST /api/v1/support-resources/nearby` | **IMPLEMENTED (Backend)** | `backend/src/supportResources/SupportResourceController.js` |
+| Exam Stress Check-in | `GET / POST /api/v1/mood/check-ins` | LOCAL ONLY / PLANNED | `MoodCheckInSheet.kt`, `MoodEntity.kt` |
+| Stress Assessment | `GET / POST /api/v1/assessments` | LOCAL ONLY / PLANNED | `AssessmentViewModel.kt`, `AssessmentEntity.kt` |
+| Exam Stress Journal | `GET / POST / PATCH / DELETE /api/v1/journal/entries` | UI ONLY / PLANNED | `ExamJournalScreen.kt` (`ExamJournalEntryUi`) |
+| Study Planner Sync | `GET / POST / PATCH / DELETE /api/v1/planner/*` | LOCAL ONLY / PLANNED | `PlannerDao.kt`, `StudyPlanDao.kt` |
 
 ---
 
 ## General Conventions
 
 ### Base URL
-- **Android `NetworkModule.kt` placeholder:** `https://api.calmweek.example.com/`
+- **Production / Staging Backend (`NetworkModule.kt`):** `https://mindbridgeappbackend.onrender.com/`
 - **Local Backend (`backend/src/server.js`):** `http://localhost:3000/` (or configured `PORT`)
 
 ### Headers
@@ -349,13 +356,29 @@ Empty body or `{ "success": true }`.
 
 ---
 
-## 5. Planned Study Planner Sync Endpoints (`LOCAL ONLY / PLANNED`)
+## 5. Planned Study Planner & Exam Stress Sync Endpoints (`LOCAL ONLY / PLANNED`)
 
-> Currently stored locally in Room (`subjects`, `study_plans`, `study_tasks`, `study_sessions`). Add these endpoints when backend sync for the Study Planner is prioritized:
+> Currently stored locally in Room (`subjects`, `study_plans`, `study_tasks`, `study_sessions`, `mood_entries`, `assessment_records`) or session UI state (`ExamJournalScreen`). Add these endpoints when backend sync is prioritized:
+>
+> ### 5.1 Study Planner Sync
 > - `GET / POST / DELETE /api/v1/planner/subjects`
 > - `GET / POST /api/v1/planner/study-plans` (accept / reject / archive)
 > - `GET / POST / PATCH / DELETE /api/v1/planner/tasks`
 > - `GET / POST / PATCH /api/v1/planner/sessions`
+>
+> ### 5.2 Daily Exam Stress Check-in (`MoodEntity`)
+> - `GET / POST /api/v1/mood/check-ins`
+> - Fields: `id`, `localDate` (`YYYY-MM-DD`), `mood` (`VERY_HAPPY` | `HAPPY` | `NEUTRAL` | `LOW` | `VERY_LOW`), `intensity` (`1..5` exam stress), `note` (optional reflection + exam worry/confidence/concentration summary).
+>
+> ### 5.3 Exam Stress Assessment (`AssessmentEntity`)
+> - `GET / POST /api/v1/assessments`
+> - Fields: `id`, `totalScore`, `resultCategory`, `assessmentVersion`, `completedAt`, `answers[]` (`questionId`, `selectedScore`).
+>
+> ### 5.4 Exam Stress Journal (`ExamJournalEntryUi` — Currently UI-Only)
+> - `GET / POST / PATCH / DELETE /api/v1/journal/entries`
+> - Fields: `id`, `date` (`YYYY-MM-DD`), `prompt`, `content`, `mood` (optional `MoodType`).
+>
+> *Note: Calm Corner (`CalmCornerScreen.kt`: Guided Breathing, 5-4-3-2-1 Grounding, Progressive Muscle Relaxation, Thought Reframing) runs purely client-side and requires no backend API.*
 
 ---
 
@@ -384,4 +407,5 @@ For new endpoints, return appropriate HTTP status codes and adhere to:
 
 ## 7. Changelog
 
+- **2026-12-01 (2):** Updated Base URL to `https://mindbridgeappbackend.onrender.com/`; added Exam Stress Check-in, Stress Assessment, and Exam Stress Journal (`ExamJournalEntryUi`) contracts and noted client-only Calm Corner.
 - **2026-12-01:** Unified `API_CONTRACT.md` with implementation status tags (`IMPLEMENTED (Backend)`, `ANDROID CONTRACT`, `LOCAL ONLY / PLANNED`), added `POST /api/v1/support-resources/nearby` from `backend/src/supportResources/`, verified AI/Study Plan DTOs against `AIApiService.kt`, `ChatDtos.kt`, and `StudyPlanDtos.kt`, and added planned planner sync section.

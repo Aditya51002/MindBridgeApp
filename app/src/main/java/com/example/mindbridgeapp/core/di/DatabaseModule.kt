@@ -7,7 +7,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import com.example.mindbridgeapp.data.local.dao.AssessmentDao
 import com.example.mindbridgeapp.data.local.dao.ChatDao
+import com.example.mindbridgeapp.data.local.dao.JournalDao
 import com.example.mindbridgeapp.data.local.dao.MoodDao
+import com.example.mindbridgeapp.data.local.dao.PendingSyncDao
 import com.example.mindbridgeapp.data.local.dao.PlannerDao
 import com.example.mindbridgeapp.data.local.dao.RecommendationDao
 import com.example.mindbridgeapp.data.local.dao.StudyPlanDao
@@ -48,7 +50,8 @@ object DatabaseModule {
                 CalmWeekDatabase.MIGRATION_2_3,
                 CalmWeekDatabase.MIGRATION_3_4,
                 CalmWeekDatabase.MIGRATION_4_5,
-                CalmWeekDatabase.MIGRATION_5_6
+                CalmWeekDatabase.MIGRATION_5_6,
+                CalmWeekDatabase.MIGRATION_6_7
             )
             .fallbackToDestructiveMigration()
             .build()
@@ -100,5 +103,21 @@ object DatabaseModule {
         database: CalmWeekDatabase
     ): StudyPlanDao {
         return database.studyPlanDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideJournalDao(
+        database: CalmWeekDatabase
+    ): JournalDao {
+        return database.journalDao()
+    }
+
+    @Provides
+    @Singleton
+    fun providePendingSyncDao(
+        database: CalmWeekDatabase
+    ): PendingSyncDao {
+        return database.pendingSyncDao()
     }
 }

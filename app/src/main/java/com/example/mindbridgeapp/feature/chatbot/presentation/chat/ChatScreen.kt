@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +33,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,7 +62,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.mindbridgeapp.core.sync.SyncStatusViewModel
+import com.example.mindbridgeapp.core.sync.SyncSummary
 import com.example.mindbridgeapp.core.ui.feedback.CalmWeekErrorState
+import com.example.mindbridgeapp.core.ui.feedback.SyncStatusBadge
 import com.example.mindbridgeapp.core.ui.inputs.CalmWeekTextField
 import com.example.mindbridgeapp.feature.chatbot.domain.model.ChatMessage
 import com.example.mindbridgeapp.feature.chatbot.domain.model.Conversation
@@ -73,24 +81,64 @@ import java.util.Locale
 
 val defaultSuggestedPrompts = listOf(
     "Create a study plan for my upcoming exams.",
-    "I'm feeling stressed about exams.",
-    "Help me organize my study routine.",
-    "I need a quick relaxation exercise.",
-    "I'm struggling to stay motivated.",
-    "Help me reflect on how my week is going."
+    "I'm feeling overwhelmed by my syllabus.",
+    "I am scared of failing my upcoming exam.",
+    "I cannot concentrate while studying.",
+    "I have too little time left for preparation.",
+    "I feel guilty whenever I take a break.",
+    "Help me calm down before my exam.",
+    "I had a bad study day."
 )
+
+private enum class CompanionMode(val label: String, val prompts: List<String>) {
+    EXAM_STRESS(
+        "Exam Stress",
+        listOf(
+            "I'm feeling overwhelmed by my syllabus.",
+            "I am scared of failing my upcoming exam.",
+            "Help me calm down before my exam.",
+            "I feel guilty whenever I take a break."
+        )
+    ),
+    MOTIVATION(
+        "Motivation",
+        listOf(
+            "I had a bad study day.",
+            "I'm struggling to stay motivated."
+        )
+    ),
+    FOCUS(
+        "Focus",
+        listOf(
+            "I cannot concentrate while studying.",
+            "I have too little time left for preparation."
+        )
+    ),
+    PLANNER(
+        "Study Plan",
+        listOf(
+            "Create a study plan for my upcoming exams.",
+            "Help me organize my study routine."
+        )
+    )
+}
 
 @Composable
 fun ChatRoute(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showBackButton: Boolean = true,
+    onOpenCalmCorner: () -> Unit = {},
+    onOpenPlanner: () -> Unit = {},
     chatViewModel: ChatViewModel = hiltViewModel(),
-    studyPlanViewModel: StudyPlanPreviewViewModel = hiltViewModel()
+    studyPlanViewModel: StudyPlanPreviewViewModel = hiltViewModel(),
+    syncStatusViewModel: SyncStatusViewModel = hiltViewModel()
 ) {
     val uiState by chatViewModel.uiState.collectAsStateWithLifecycle()
     val conversations by chatViewModel.conversations.collectAsStateWithLifecycle()
     val messages by chatViewModel.currentMessages.collectAsStateWithLifecycle()
     val studyPlanState by studyPlanViewModel.uiState.collectAsStateWithLifecycle()
+    val syncSummary by syncStatusViewModel.syncSummary.collectAsStateWithLifecycle()
 
     ChatScreen(
         uiState = uiState,
@@ -109,7 +157,11 @@ fun ChatRoute(
         onRejectPlan = { studyPlanViewModel.rejectPlan() },
         onRemoveSession = { studyPlanViewModel.removeSession(it) },
         onClearError = { chatViewModel.clearError() },
+        onOpenCalmCorner = onOpenCalmCorner,
+        onOpenPlanner = onOpenPlanner,
         onBackClick = onBackClick,
+        showBackButton = showBackButton,
+        isOnline = syncSummary.isOnline,
         modifier = modifier
     )
 }
@@ -134,9 +186,14 @@ fun ChatScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     onSyncPreviewPlan: (GeneratedStudyPlan) -> Unit = {},
-    onClearError: () -> Unit = {}
+    onClearError: () -> Unit = {},
+    onOpenCalmCorner: () -> Unit = {},
+    onOpenPlanner: () -> Unit = {},
+    showBackButton: Boolean = true,
+    isOnline: Boolean = true
 ) {
     var inputText by remember { mutableStateOf("") }
+    var selectedMode by remember { mutableStateOf(CompanionMode.EXAM_STRESS) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
 
@@ -187,8 +244,10 @@ fun ChatScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBackClick) {
+                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {
@@ -226,7 +285,7 @@ fun ChatScreen(
                         value = inputText,
                         onValueChange = { inputText = it },
                         label = "",
-                        placeholder = "Ask for a study plan or wellness support...",
+                        placeholder = "Ask anything or share how you're feeling...",
                         modifier = Modifier.weight(1f),
                         singleLine = false
                     )
@@ -275,6 +334,21 @@ fun ChatScreen(
             color = MaterialTheme.colorScheme.background
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
+                AnimatedVisibility(visible = !isOnline) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "Offline mode: saved conversations and local study plans remain available; remote AI requires connectivity.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 val activeContexts = buildList {
                     if (uiState.contextPreferences.includeMoodSummary) add("Mood")
                     if (uiState.contextPreferences.includeAssessmentSummary) add("Stress Assessment")
@@ -332,51 +406,83 @@ fun ChatScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
                             .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "What's on your mind today?",
+                            text = "Exam Stress Companion",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "Ask for a personalized study plan, talk through exam stress, or check in on your week.",
-                            style = MaterialTheme.typography.bodyLarge,
+                            text = "Choose a support mode or ask for a study plan to ease exam pressure.",
+                            style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        Spacer(modifier = Modifier.height(28.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
 
-                        Text(
-                            text = "Suggested Prompts",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        FlowRow(
+                        LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            defaultSuggestedPrompts.forEachIndexed { index, prompt ->
-                                PromptChip(
-                                    text = prompt,
-                                    isHighlighted = index == 0,
-                                    onClick = {
-                                        onSendMessage(prompt)
-                                    }
+                            items(CompanionMode.entries) { mode ->
+                                FilterChip(
+                                    selected = selectedMode == mode,
+                                    onClick = { selectedMode = mode },
+                                    label = {
+                                        Text(
+                                            text = mode.label,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
                                 )
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            selectedMode.prompts.forEachIndexed { index, prompt ->
+                                PromptChip(
+                                    text = prompt,
+                                    isHighlighted = selectedMode == CompanionMode.PLANNER && index == 0,
+                                    onClick = { onSendMessage(prompt) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PromptChip(
+                                text = "Open Calm Corner",
+                                isHighlighted = true,
+                                onClick = onOpenCalmCorner
+                            )
+                            PromptChip(
+                                text = "Go to Study Planner",
+                                isHighlighted = false,
+                                onClick = onOpenPlanner
+                            )
                         }
                     }
                 } else {

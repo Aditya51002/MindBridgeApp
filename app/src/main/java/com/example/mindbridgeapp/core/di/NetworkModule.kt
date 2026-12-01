@@ -1,12 +1,17 @@
 package com.example.mindbridgeapp.core.di
 
+import com.example.mindbridgeapp.core.sync.SyncApiService
+import com.example.mindbridgeapp.feature.auth.data.datasource.SecureTokenStorage
+import com.example.mindbridgeapp.feature.auth.data.remote.AuthApiService
 import com.example.mindbridgeapp.feature.chatbot.data.remote.AIApiService
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -28,8 +33,23 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient {
+    fun provideOkHttpClient(
+        secureTokenStorage: SecureTokenStorage
+    ): OkHttpClient {
+        val authInterceptor = Interceptor { chain ->
+            val token = runBlocking { secureTokenStorage.getToken() }
+            val request = if (!token.isNullOrBlank()) {
+                chain.request().newBuilder()
+                    .addHeader("Authorization", "Bearer $token")
+                    .build()
+            } else {
+                chain.request()
+            }
+            chain.proceed(request)
+        }
+
         return OkHttpClient.Builder()
+            .addInterceptor(authInterceptor)
             .addInterceptor(HttpLoggingInterceptor().apply {
                 level = HttpLoggingInterceptor.Level.BASIC
             })
@@ -40,25 +60,30 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideRetrofitBuilder(
-        okHttpClient: OkHttpClient
-    ): Retrofit.Builder {
+    fun provideRetrofit(
+        okHttpClient: OkHttpClient,
+        json: Json
+    ): Retrofit {
+        val contentType = "application/json".toMediaType()
         return Retrofit.Builder()
-            .baseUrl("https://api.calmweek.example.com/")
+            .baseUrl("https://mindbridgeappbackend.onrender.com/")
             .client(okHttpClient)
+            .addConverterFactory(json.asConverterFactory(contentType))
+            .build()
     }
 
     @Provides
     @Singleton
-    fun provideAIApiService(
-        builder: Retrofit.Builder,
-        json: Json
-    ): AIApiService {
-        val contentType = "application/json".toMediaType()
-        return builder
-            .addConverterFactory(json.asConverterFactory(contentType))
-            .build()
-            .create(AIApiService::class.java)
-    }
+    fun provideAIApiService(retrofit: Retrofit): AIApiService =
+        retrofit.create(AIApiService::class.java)
 
+    @Provides
+    @Singleton
+    fun provideSyncApiService(retrofit: Retrofit): SyncApiService =
+        retrofit.create(SyncApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideAuthApiService(retrofit: Retrofit): AuthApiService =
+        retrofit.create(AuthApiService::class.java)
 }

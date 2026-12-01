@@ -1,6 +1,8 @@
 package com.example.mindbridgeapp.feature.planner.data.repository
 
 import com.example.mindbridgeapp.core.common.Result
+import com.example.mindbridgeapp.core.sync.RemoteStudyTaskDto
+import com.example.mindbridgeapp.core.sync.SyncRepository
 import com.example.mindbridgeapp.data.local.dao.PlannerDao
 import com.example.mindbridgeapp.data.local.entity.StudySessionEntity
 import com.example.mindbridgeapp.data.local.entity.StudyTaskEntity
@@ -21,13 +23,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class PlannerRepositoryImpl @Inject constructor(
-    private val plannerDao: PlannerDao
+    private val plannerDao: PlannerDao,
+    private val syncRepository: SyncRepository,
+    private val json: Json
 ) : PlannerRepository {
 
     override fun getSubjects(userId: String): Flow<List<Subject>> {
@@ -145,7 +151,16 @@ class PlannerRepositoryImpl @Inject constructor(
                     updatedAt = now
                 )
 
-                plannerDao.insertTask(task.toEntity())
+                val entity = task.toEntity()
+                plannerDao.insertTask(entity)
+                syncRepository.enqueueChange(
+                    userId = userId,
+                    entityType = "STUDY_TASK",
+                    entityId = entity.id,
+                    operation = if (taskId != null) "UPDATE" else "CREATE",
+                    payloadJson = json.encodeToString(entity.toSyncDto(isDeleted = false)),
+                    clientUpdatedAt = now
+                )
                 Result.Success(task)
             } catch (e: Exception) {
                 Result.Error(e, "Failed to save task: ${e.message}")
@@ -171,6 +186,14 @@ class PlannerRepositoryImpl @Inject constructor(
                 )
 
                 plannerDao.updateTask(updated)
+                syncRepository.enqueueChange(
+                    userId = userId,
+                    entityType = "STUDY_TASK",
+                    entityId = updated.id,
+                    operation = "UPDATE",
+                    payloadJson = json.encodeToString(updated.toSyncDto(isDeleted = false)),
+                    clientUpdatedAt = now
+                )
                 Result.Success(Unit)
             } catch (e: Exception) {
                 Result.Error(e, "Failed to update task status: ${e.message}")
@@ -181,7 +204,19 @@ class PlannerRepositoryImpl @Inject constructor(
     override suspend fun deleteTask(userId: String, taskId: String): Result<Unit> {
         return withContext(Dispatchers.IO) {
             try {
+                val existing = plannerDao.getTaskById(taskId, userId).first()
                 plannerDao.deleteTask(taskId, userId)
+                if (existing != null) {
+                    val now = System.currentTimeMillis()
+                    syncRepository.enqueueChange(
+                        userId = userId,
+                        entityType = "STUDY_TASK",
+                        entityId = existing.id,
+                        operation = "DELETE",
+                        payloadJson = json.encodeToString(existing.copy(updatedAt = now).toSyncDto(isDeleted = true)),
+                        clientUpdatedAt = now
+                    )
+                }
                 Result.Success(Unit)
             } catch (e: Exception) {
                 Result.Error(e, "Failed to delete task: ${e.message}")
@@ -354,4 +389,22 @@ class PlannerRepositoryImpl @Inject constructor(
             }
         }
     }
+
+    private fun StudyTaskEntity.toSyncDto(isDeleted: Boolean): RemoteStudyTaskDto = RemoteStudyTaskDto(
+        id = id,
+        subjectId = subjectId,
+        title = title,
+        description = description,
+        scheduledDate = scheduledDate,
+        startTime = startTime,
+        estimatedDurationMinutes = estimatedDurationMinutes,
+        priority = priority,
+        status = status,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        completedAt = completedAt,
+        studyPlanId = studyPlanId,
+        source = source,
+        isDeleted = isDeleted
+    )
 }

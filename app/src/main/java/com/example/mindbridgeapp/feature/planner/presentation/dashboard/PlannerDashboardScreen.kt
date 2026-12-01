@@ -79,6 +79,7 @@ fun PlannerDashboardRoute(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateToAIPlanner: () -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: PlannerViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -114,6 +115,7 @@ fun PlannerDashboardRoute(
         onNavigateToAIPlanner = onNavigateToAIPlanner,
         onNavigateToHistory = onNavigateToHistory,
         onBackClick = onBackClick,
+        showBackButton = showBackButton,
         modifier = modifier
     )
 }
@@ -153,7 +155,8 @@ fun PlannerDashboardScreen(
     onJumpToDate: (String) -> Unit = onDateSelected,
     onPreviousWeek: () -> Unit = {},
     onNextWeek: () -> Unit = {},
-    onJumpToToday: () -> Unit = {}
+    onJumpToToday: () -> Unit = {},
+    showBackButton: Boolean = true
 ) {
     var showSubjectDialog by remember { mutableStateOf(false) }
     var showTaskSheet by remember { mutableStateOf(false) }
@@ -173,8 +176,10 @@ fun PlannerDashboardScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBackClick) {
+                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {

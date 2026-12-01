@@ -53,6 +53,8 @@ fun AssessmentResultRoute(
     onHistoryClick: () -> Unit,
     onHomeClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenCalmCorner: () -> Unit = {},
+    onOpenPlanner: () -> Unit = {},
     viewModel: AssessmentViewModel = hiltViewModel()
 ) {
     val resultState by if (!assessmentId.isNullOrEmpty()) {
@@ -69,6 +71,8 @@ fun AssessmentResultRoute(
         },
         onHistoryClick = onHistoryClick,
         onHomeClick = onHomeClick,
+        onOpenCalmCorner = onOpenCalmCorner,
+        onOpenPlanner = onOpenPlanner,
         modifier = modifier
     )
 }
@@ -80,7 +84,9 @@ fun AssessmentResultScreen(
     onRetakeClick: () -> Unit,
     onHistoryClick: () -> Unit,
     onHomeClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenCalmCorner: () -> Unit = {},
+    onOpenPlanner: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -254,13 +260,31 @@ fun AssessmentResultScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CalmWeekOutlinedButton(
-                            text = "Retake Assessment",
+                            text = "Calm Corner",
+                            onClick = onOpenCalmCorner,
+                            modifier = Modifier.weight(1f),
+                            fullWidth = false
+                        )
+                        CalmWeekOutlinedButton(
+                            text = "Study Planner",
+                            onClick = onOpenPlanner,
+                            modifier = Modifier.weight(1f),
+                            fullWidth = false
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CalmWeekOutlinedButton(
+                            text = "Retake",
                             onClick = onRetakeClick,
                             modifier = Modifier.weight(1f),
                             fullWidth = false
                         )
                         CalmWeekOutlinedButton(
-                            text = "View History",
+                            text = "History",
                             onClick = onHistoryClick,
                             modifier = Modifier.weight(1f),
                             fullWidth = false

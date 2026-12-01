@@ -48,8 +48,8 @@ class ChatViewModel @Inject constructor(
 
     val conversations: StateFlow<List<Conversation>> = observeAuthSessionUseCase()
         .flatMapLatest { session ->
-            val userId = session.userId.orEmpty().ifEmpty { "default_user" }
-            getConversationsUseCase(userId)
+            val userId = session.userId.orEmpty()
+            if (userId.isEmpty()) flowOf(emptyList()) else getConversationsUseCase(userId)
         }
         .stateIn(
             scope = viewModelScope,
@@ -59,11 +59,15 @@ class ChatViewModel @Inject constructor(
 
     val currentMessages: StateFlow<List<ChatMessage>> = observeAuthSessionUseCase()
         .flatMapLatest { session ->
-            val userId = session.userId.orEmpty().ifEmpty { "default_user" }
-            _uiState.flatMapLatest { state ->
-                val convId = state.activeConversationId
-                if (convId.isNullOrEmpty()) flowOf(emptyList())
-                else getChatMessagesUseCase(userId, convId)
+            val userId = session.userId.orEmpty()
+            if (userId.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                _uiState.flatMapLatest { state ->
+                    val convId = state.activeConversationId
+                    if (convId.isNullOrEmpty()) flowOf(emptyList())
+                    else getChatMessagesUseCase(userId, convId)
+                }
             }
         }
         .stateIn(
@@ -75,7 +79,7 @@ class ChatViewModel @Inject constructor(
     fun startNewConversation(initialMessage: String? = null) {
         viewModelScope.launch {
             val session = observeAuthSessionUseCase().first()
-            val userId = session.userId.orEmpty().ifEmpty { "default_user" }
+            val userId = session.userId.orEmpty()
             val result = createConversationUseCase(userId)
             if (result is Result.Success) {
                 _uiState.value = _uiState.value.copy(
@@ -104,7 +108,7 @@ class ChatViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(isSending = true, errorMessage = null)
 
             val session = observeAuthSessionUseCase().first()
-            val userId = session.userId.orEmpty().ifEmpty { "default_user" }
+            val userId = session.userId.orEmpty()
 
             var activeId = _uiState.value.activeConversationId
             if (activeId.isNullOrEmpty()) {
@@ -142,7 +146,7 @@ class ChatViewModel @Inject constructor(
     fun deleteConversation(conversationId: String) {
         viewModelScope.launch {
             val session = observeAuthSessionUseCase().first()
-            val userId = session.userId.orEmpty().ifEmpty { "default_user" }
+            val userId = session.userId.orEmpty()
             deleteConversationUseCase(userId, conversationId)
 
             if (_uiState.value.activeConversationId == conversationId) {

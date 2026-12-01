@@ -1,12 +1,17 @@
 package com.example.mindbridgeapp.feature.planner.presentation.session
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -91,6 +96,7 @@ fun StudySessionRoute(
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
     val timerState by viewModel.timerState.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val exactAlarmFallback by viewModel.exactAlarmFallbackActive.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val vibrator = remember {
@@ -103,33 +109,16 @@ fun StudySessionRoute(
         }
     }
 
+    var askedNotifPermission by remember { mutableStateOf(false) }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
     LaunchedEffect(timerState?.isFinished) {
         if (timerState?.isFinished == true && activeSession?.status == SessionStatus.RUNNING) {
             val session = activeSession ?: return@LaunchedEffect
-            viewModel.finishSession(session.id) {
-                // Haptic feedback
-                if (preferences.completionVibrationEnabled) {
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            vibrator.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
-                        } else {
-                            @Suppress("DEPRECATION")
-                            vibrator.vibrate(500)
-                        }
-                    } catch (e: Exception) {
-                        // Ignore missing permissions in preview
-                    }
-                }
-
-                // Notification & Sound
-                StudyNotificationHelper.showBreakReminderNotification(
-                    context,
-                    title = if (session.sessionType == SessionType.FOCUS) "Focus Completed!" else "Break Over",
-                    message = if (session.sessionType == SessionType.FOCUS) "Great work on ${session.title}! Time for a break." else "Ready for another focus session?"
-                )
-
+            viewModel.finishSession(session.id, notifyIfNaturalCompletion = true) {
                 Toast.makeText(context, "Session completed!", Toast.LENGTH_LONG).show()
-                // Do not auto-navigate back, let user see completion state
             }
         }
     }
@@ -139,7 +128,18 @@ fun StudySessionRoute(
         activeSession = activeSession,
         timerState = timerState,
         preferences = preferences,
+        exactAlarmFallback = exactAlarmFallback,
         onStartSession = { duration, type ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedNotifPermission) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    askedNotifPermission = true
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
             if (preferences.buttonHapticsEnabled) triggerHaptic(vibrator)
             viewModel.startSession(
                 taskId = taskId,
@@ -159,7 +159,7 @@ fun StudySessionRoute(
         },
         onFinishSession = { sessionId ->
             if (preferences.buttonHapticsEnabled) triggerHaptic(vibrator)
-            viewModel.finishSession(sessionId, onFinishSession)
+            viewModel.finishSession(sessionId, notifyIfNaturalCompletion = false, onFinished = onFinishSession)
         },
         onCancelSession = { sessionId ->
             if (preferences.buttonHapticsEnabled) triggerHaptic(vibrator)
@@ -197,7 +197,8 @@ fun StudySessionScreen(
     onFinishSession: (sessionId: String) -> Unit,
     onCancelSession: (sessionId: String) -> Unit,
     onBackClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    exactAlarmFallback: Boolean = false
 ) {
     var showSettings by remember { mutableStateOf(false) }
 

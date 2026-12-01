@@ -41,7 +41,7 @@ fun CalmWeekTextField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            label = { Text(text = label) },
+            label = if (label.isNotEmpty()) { { Text(text = label) } } else null,
             placeholder = if (placeholder != null) { { Text(text = placeholder) } } else null,
             leadingIcon = if (leadingIcon != null) {
                 { Icon(imageVector = leadingIcon, contentDescription = null) }

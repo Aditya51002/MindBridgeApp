@@ -6,7 +6,9 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.mindbridgeapp.data.local.dao.AssessmentDao
 import com.example.mindbridgeapp.data.local.dao.ChatDao
+import com.example.mindbridgeapp.data.local.dao.JournalDao
 import com.example.mindbridgeapp.data.local.dao.MoodDao
+import com.example.mindbridgeapp.data.local.dao.PendingSyncDao
 import com.example.mindbridgeapp.data.local.dao.PlannerDao
 import com.example.mindbridgeapp.data.local.dao.RecommendationDao
 import com.example.mindbridgeapp.data.local.dao.StudyPlanDao
@@ -14,7 +16,9 @@ import com.example.mindbridgeapp.data.local.entity.AssessmentAnswerEntity
 import com.example.mindbridgeapp.data.local.entity.AssessmentEntity
 import com.example.mindbridgeapp.data.local.entity.ChatMessageEntity
 import com.example.mindbridgeapp.data.local.entity.ConversationEntity
+import com.example.mindbridgeapp.data.local.entity.JournalEntryEntity
 import com.example.mindbridgeapp.data.local.entity.MoodEntity
+import com.example.mindbridgeapp.data.local.entity.PendingSyncEntity
 import com.example.mindbridgeapp.data.local.entity.StudySessionEntity
 import com.example.mindbridgeapp.data.local.entity.StudyPlanEntity
 import com.example.mindbridgeapp.data.local.entity.StudyTaskEntity
@@ -32,9 +36,11 @@ import com.example.mindbridgeapp.data.local.entity.WellnessRecommendationEntity
         ConversationEntity::class,
         ChatMessageEntity::class,
         WellnessRecommendationEntity::class,
-        StudyPlanEntity::class
+        StudyPlanEntity::class,
+        JournalEntryEntity::class,
+        PendingSyncEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class CalmWeekDatabase : RoomDatabase() {
@@ -44,6 +50,8 @@ abstract class CalmWeekDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun recommendationDao(): RecommendationDao
     abstract fun studyPlanDao(): StudyPlanDao
+    abstract fun journalDao(): JournalDao
+    abstract fun pendingSyncDao(): PendingSyncDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -249,6 +257,51 @@ abstract class CalmWeekDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_wellness_recommendations_userId` ON `wellness_recommendations` (`userId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_wellness_recommendations_status` ON `wellness_recommendations` (`status`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_wellness_recommendations_ruleId_relatedPeriodStart_relatedPeriodEnd` ON `wellness_recommendations` (`ruleId`, `relatedPeriodStart`, `relatedPeriodEnd`)")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `journal_entries` (
+                        `id` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `date` TEXT NOT NULL,
+                        `prompt` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `mood` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `isDeleted` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_journal_entries_userId` ON `journal_entries` (`userId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_journal_entries_date` ON `journal_entries` (`date`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_sync_outbox` (
+                        `id` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `entityType` TEXT NOT NULL,
+                        `entityId` TEXT NOT NULL,
+                        `operation` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `clientUpdatedAt` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL DEFAULT 'PENDING',
+                        `retryCount` INTEGER NOT NULL DEFAULT 0,
+                        `lastError` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_sync_outbox_userId` ON `pending_sync_outbox` (`userId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_sync_outbox_status` ON `pending_sync_outbox` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_sync_outbox_entityType_entityId` ON `pending_sync_outbox` (`entityType`, `entityId`)")
             }
         }
     }

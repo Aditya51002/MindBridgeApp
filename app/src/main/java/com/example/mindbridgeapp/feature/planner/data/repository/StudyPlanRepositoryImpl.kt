@@ -2,6 +2,8 @@ package com.example.mindbridgeapp.feature.planner.data.repository
 
 import androidx.room.withTransaction
 import com.example.mindbridgeapp.core.common.Result
+import com.example.mindbridgeapp.core.sync.RemoteStudyTaskDto
+import com.example.mindbridgeapp.core.sync.SyncRepository
 import com.example.mindbridgeapp.data.local.dao.PlannerDao
 import com.example.mindbridgeapp.data.local.dao.StudyPlanDao
 import com.example.mindbridgeapp.data.local.database.CalmWeekDatabase
@@ -22,8 +24,11 @@ import com.example.mindbridgeapp.feature.planner.domain.repository.StudyPlanRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,7 +38,9 @@ class StudyPlanRepositoryImpl @Inject constructor(
     private val apiService: AIApiService,
     private val studyPlanDao: StudyPlanDao,
     private val plannerDao: PlannerDao,
-    private val database: CalmWeekDatabase
+    private val database: CalmWeekDatabase,
+    private val syncRepository: SyncRepository,
+    private val json: Json
 ) : StudyPlanRepository {
 
     override suspend fun generateStudyPlan(
@@ -41,10 +48,10 @@ class StudyPlanRepositoryImpl @Inject constructor(
         studentRequirements: String,
         availabilityContext: String
     ): Result<GeneratedStudyPlan> {
+        if (userId.isBlank()) return Result.Error(message = "User is not authenticated.")
         return withContext(Dispatchers.IO) {
             try {
-                val effectiveUserId = userId.ifEmpty { "default_user" }
-                val subjects = plannerDao.getSubjectsForUser(effectiveUserId).first()
+                val subjects = plannerDao.getSubjectsForUser(userId).first()
                 val subjectSummaries = subjects.map { SubjectSummaryDto(it.id, it.name) }
                 val req = GeneratePlanRequest(studentRequirements, subjectSummaries, availabilityContext)
 
@@ -111,14 +118,14 @@ class StudyPlanRepositoryImpl @Inject constructor(
     }
 
     override suspend fun acceptStudyPlan(userId: String, plan: GeneratedStudyPlan): Result<StudyPlan> {
+        if (userId.isBlank()) return Result.Error(message = "User is not authenticated.")
         return withContext(Dispatchers.IO) {
             try {
-                val effectiveUserId = userId.ifEmpty { "default_user" }
                 val now = System.currentTimeMillis()
 
                 val planEntity = StudyPlanEntity(
                     id = plan.planId,
-                    userId = effectiveUserId,
+                    userId = userId,
                     title = plan.title,
                     description = plan.summary,
                     status = StudyPlanStatus.ACCEPTED.name,
@@ -133,7 +140,7 @@ class StudyPlanRepositoryImpl @Inject constructor(
                 val taskEntities = plan.sessions.map { s ->
                     StudyTaskEntity(
                         id = UUID.randomUUID().toString(),
-                        userId = effectiveUserId,
+                        userId = userId,
                         subjectId = s.subjectId,
                         title = s.title,
                         description = s.description,
@@ -150,13 +157,45 @@ class StudyPlanRepositoryImpl @Inject constructor(
                     )
                 }
 
+                var insertedTasks = false
                 database.withTransaction {
-                    val existing = studyPlanDao.getStudyPlanById(plan.planId, effectiveUserId).first()
+                    val existing = studyPlanDao.getStudyPlanById(plan.planId, userId).first()
                     if (existing != null && existing.status == StudyPlanStatus.ACCEPTED.name) {
                         // Already accepted
                     } else {
                         studyPlanDao.insertStudyPlan(planEntity)
                         taskEntities.forEach { plannerDao.insertTask(it) }
+                        insertedTasks = true
+                    }
+                }
+
+                if (insertedTasks) {
+                    taskEntities.forEach { entity ->
+                        val dto = RemoteStudyTaskDto(
+                            id = entity.id,
+                            subjectId = entity.subjectId,
+                            title = entity.title,
+                            description = entity.description,
+                            scheduledDate = entity.scheduledDate,
+                            startTime = entity.startTime,
+                            estimatedDurationMinutes = entity.estimatedDurationMinutes,
+                            priority = entity.priority,
+                            status = entity.status,
+                            createdAt = entity.createdAt,
+                            updatedAt = entity.updatedAt,
+                            completedAt = entity.completedAt,
+                            studyPlanId = entity.studyPlanId,
+                            source = entity.source,
+                            isDeleted = false
+                        )
+                        syncRepository.enqueueChange(
+                            userId = userId,
+                            entityType = "STUDY_TASK",
+                            entityId = entity.id,
+                            operation = "CREATE",
+                            payloadJson = json.encodeToString(dto),
+                            clientUpdatedAt = now
+                        )
                     }
                 }
 
@@ -168,10 +207,10 @@ class StudyPlanRepositoryImpl @Inject constructor(
     }
 
     override suspend fun rejectStudyPlan(userId: String, planId: String): Result<Unit> {
+        if (userId.isBlank()) return Result.Error(message = "User is not authenticated.")
         return withContext(Dispatchers.IO) {
             try {
-                val effectiveUserId = userId.ifEmpty { "default_user" }
-                studyPlanDao.deleteStudyPlan(planId, effectiveUserId)
+                studyPlanDao.deleteStudyPlan(planId, userId)
                 Result.Success(Unit)
             } catch (e: Exception) {
                 Result.Error(e, "Failed to reject plan: ${e.message}")
@@ -180,8 +219,8 @@ class StudyPlanRepositoryImpl @Inject constructor(
     }
 
     override fun getStudyPlans(userId: String): Flow<List<StudyPlan>> {
-        val effectiveUserId = userId.ifEmpty { "default_user" }
-        return studyPlanDao.getStudyPlansForUser(effectiveUserId).map { list ->
+        if (userId.isBlank()) return flowOf(emptyList())
+        return studyPlanDao.getStudyPlansForUser(userId).map { list ->
             list.map { it.toDomain() }
         }
     }
