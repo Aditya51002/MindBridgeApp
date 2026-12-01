@@ -203,6 +203,9 @@ fun CalmWeekNavHost(
                 onStartSessionForTask = { taskId, title ->
                     navController.navigate(ScreenRoute.StudySession.createRoute(taskId, title))
                 },
+                onNavigateToAIPlanner = {
+                    navController.navigate(ScreenRoute.AISupport.route)
+                },
                 onNavigateToHistory = {
                     navController.navigate(ScreenRoute.StudyHistory.route)
                 },

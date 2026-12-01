@@ -1,5 +1,6 @@
 package com.example.mindbridgeapp.feature.chatbot.presentation.chat
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.mindbridgeapp.core.ui.feedback.CalmWeekErrorState
 import com.example.mindbridgeapp.core.ui.inputs.CalmWeekTextField
 import com.example.mindbridgeapp.feature.chatbot.domain.model.ChatMessage
 import com.example.mindbridgeapp.feature.chatbot.domain.model.Conversation
@@ -67,6 +72,7 @@ import java.util.Date
 import java.util.Locale
 
 val defaultSuggestedPrompts = listOf(
+    "Create a study plan for my upcoming exams.",
     "I'm feeling stressed about exams.",
     "Help me organize my study routine.",
     "I need a quick relaxation exercise.",
@@ -98,15 +104,17 @@ fun ChatRoute(
         onToggleMoodContext = { chatViewModel.toggleMoodContext(it) },
         onToggleAssessmentContext = { chatViewModel.toggleAssessmentContext(it) },
         onToggleStudyContext = { chatViewModel.toggleStudyContext(it) },
+        onSyncPreviewPlan = { studyPlanViewModel.setPreviewPlan(it) },
         onAcceptPlan = { studyPlanViewModel.acceptPlan() },
         onRejectPlan = { studyPlanViewModel.rejectPlan() },
         onRemoveSession = { studyPlanViewModel.removeSession(it) },
+        onClearError = { chatViewModel.clearError() },
         onBackClick = onBackClick,
         modifier = modifier
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
     uiState: com.example.mindbridgeapp.feature.chatbot.presentation.ChatUiState,
@@ -124,7 +132,9 @@ fun ChatScreen(
     onRejectPlan: () -> Unit,
     onRemoveSession: (String) -> Unit,
     onBackClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSyncPreviewPlan: (GeneratedStudyPlan) -> Unit = {},
+    onClearError: () -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
     var showHistorySheet by remember { mutableStateOf(false) }
@@ -201,7 +211,10 @@ fun ChatScreen(
         bottomBar = {
             Surface(
                 tonalElevation = 8.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
             ) {
                 Row(
                     modifier = Modifier
@@ -213,7 +226,7 @@ fun ChatScreen(
                         value = inputText,
                         onValueChange = { inputText = it },
                         label = "",
-                        placeholder = "Message CalmWeek AI...",
+                        placeholder = "Ask for a study plan or wellness support...",
                         modifier = Modifier.weight(1f),
                         singleLine = false
                     )
@@ -229,6 +242,7 @@ fun ChatScreen(
                         },
                         enabled = inputText.isNotBlank() && !uiState.isSending,
                         modifier = Modifier
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(
                                 if (inputText.isNotBlank() && !uiState.isSending) MaterialTheme.colorScheme.primary
@@ -260,98 +274,166 @@ fun ChatScreen(
                 .padding(innerPadding),
             color = MaterialTheme.colorScheme.background
         ) {
-            if (messages.isEmpty() && !uiState.isSending) {
-                // Welcome View
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = "What's on your mind today?",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+            Column(modifier = Modifier.fillMaxSize()) {
+                val activeContexts = buildList {
+                    if (uiState.contextPreferences.includeMoodSummary) add("Mood")
+                    if (uiState.contextPreferences.includeAssessmentSummary) add("Stress Assessment")
+                    if (uiState.contextPreferences.includeStudySummary) add("Study Progress")
+                }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = "Talk about your study routine, stress, mood, or anything you'd like help thinking through.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(28.dp))
-
-                    Text(
-                        text = "Suggested Prompts",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    @OptIn(ExperimentalLayoutApi::class)
+                AnimatedVisibility(visible = activeContexts.isNotEmpty()) {
                     FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        defaultSuggestedPrompts.forEach { prompt ->
-                            PromptChip(
-                                text = prompt,
-                                onClick = {
-                                    onSendMessage(prompt)
-                                }
-                            )
+                        Text(
+                            text = "Context:",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        activeContexts.forEach { label ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
                         }
                     }
                 }
-            } else {
-                // Chat Messages List
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(messages, key = { it.id }) { message ->
-                        if (message.role == MessageRole.ASSISTANT && message.content.trim().startsWith("{") && message.content.contains("planId")) {
-                            // Try parsing as Study Plan
-                            val parsedPlan = try {
-                                jsonParser.decodeFromString<GeneratedStudyPlan>(message.content.trim())
-                            } catch (_: Exception) { null }
 
-                            if (parsedPlan != null) {
-                                // Provide an interactive UI for the generated plan if it's the latest,
-                                // or just display it statically if it's history.
-                                val isActivePlan = message.id == messages.lastOrNull()?.id && !studyPlanState.isAccepted && !studyPlanState.isRejected
+                AnimatedVisibility(visible = uiState.errorMessage != null) {
+                    uiState.errorMessage?.let { error ->
+                        CalmWeekErrorState(
+                            title = "Message Error",
+                            message = error,
+                            retryLabel = "Dismiss",
+                            onRetry = onClearError,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
 
-                                StudyPlanPreviewCard(
-                                    plan = parsedPlan,
-                                    isLoading = studyPlanState.isLoading && isActivePlan,
-                                    errorMessage = if (isActivePlan) studyPlanState.errorMessage else null,
-                                    onAccept = onAcceptPlan,
-                                    onReject = onRejectPlan,
-                                    onRemoveSession = onRemoveSession,
-                                    modifier = Modifier.padding(bottom = 8.dp)
+                if (messages.isEmpty() && !uiState.isSending) {
+                    // Welcome View
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "What's on your mind today?",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Ask for a personalized study plan, talk through exam stress, or check in on your week.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(28.dp))
+
+                        Text(
+                            text = "Suggested Prompts",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            defaultSuggestedPrompts.forEachIndexed { index, prompt ->
+                                PromptChip(
+                                    text = prompt,
+                                    isHighlighted = index == 0,
+                                    onClick = {
+                                        onSendMessage(prompt)
+                                    }
                                 )
+                            }
+                        }
+                    }
+                } else {
+                    // Chat Messages List
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(messages, key = { it.id }) { message ->
+                            if (message.role == MessageRole.ASSISTANT && message.content.trim().startsWith("{") && message.content.contains("planId")) {
+                                val parsedPlan = try {
+                                    jsonParser.decodeFromString<GeneratedStudyPlan>(message.content.trim())
+                                } catch (_: Exception) { null }
+
+                                if (parsedPlan != null) {
+                                    val isLatestMessage = message.id == messages.lastOrNull()?.id
+                                    if (isLatestMessage) {
+                                        LaunchedEffect(parsedPlan.planId) {
+                                            onSyncPreviewPlan(parsedPlan)
+                                        }
+                                    }
+
+                                    val matchesSyncedPlan = studyPlanState.generatedPlan?.planId == parsedPlan.planId
+                                    val displayPlan = if (isLatestMessage && matchesSyncedPlan) {
+                                        studyPlanState.generatedPlan ?: parsedPlan
+                                    } else {
+                                        parsedPlan
+                                    }
+                                    val isAccepted = isLatestMessage && studyPlanState.isAccepted && matchesSyncedPlan
+                                    val isRejected = isLatestMessage && studyPlanState.isRejected
+
+                                    StudyPlanPreviewCard(
+                                        plan = displayPlan,
+                                        isLoading = studyPlanState.isLoading && isLatestMessage,
+                                        errorMessage = if (isLatestMessage) studyPlanState.errorMessage else null,
+                                        isAccepted = isAccepted,
+                                        isRejected = isRejected,
+                                        isInteractive = isLatestMessage,
+                                        onAccept = onAcceptPlan,
+                                        onReject = onRejectPlan,
+                                        onRemoveSession = onRemoveSession,
+                                        modifier = Modifier.padding(bottom = 8.dp)
+                                    )
+                                } else {
+                                    ChatMessageBubble(message = message)
+                                }
                             } else {
                                 ChatMessageBubble(message = message)
                             }
-                        } else {
-                            ChatMessageBubble(message = message)
                         }
-                    }
 
-                    if (uiState.isSending) {
-                        item {
-                            TypingIndicatorBubble()
+                        if (uiState.isSending) {
+                            item {
+                                TypingIndicatorBubble()
+                            }
                         }
                     }
                 }
@@ -385,20 +467,34 @@ fun ChatScreen(
 private fun PromptChip(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isHighlighted: Boolean = false
 ) {
-    Box(
+    val bgColor = if (isHighlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val fgColor = if (isHighlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(bgColor)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
+        if (isHighlighted) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = fgColor
         )
     }
 }

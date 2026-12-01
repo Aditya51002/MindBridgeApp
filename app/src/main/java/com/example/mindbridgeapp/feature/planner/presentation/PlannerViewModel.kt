@@ -13,6 +13,7 @@ import com.example.mindbridgeapp.feature.planner.domain.usecase.DeleteSubjectUse
 import com.example.mindbridgeapp.feature.planner.domain.usecase.DeleteTaskUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.GetSubjectsUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.GetTasksForDateUseCase
+import com.example.mindbridgeapp.feature.planner.domain.usecase.GetWeeklyTasksUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.SaveSubjectUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.SaveTaskUseCase
 import com.example.mindbridgeapp.feature.planner.domain.usecase.UpdateTaskStatusUseCase
@@ -32,6 +33,7 @@ import javax.inject.Inject
 
 data class PlannerUiState(
     val selectedDate: String = DateUtils.getTodayLocalDate(),
+    val weekAnchorDate: String = DateUtils.getTodayLocalDate(),
     val selectedSubjectFilterId: String? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
@@ -45,6 +47,7 @@ class PlannerViewModel @Inject constructor(
     private val saveSubjectUseCase: SaveSubjectUseCase,
     private val deleteSubjectUseCase: DeleteSubjectUseCase,
     private val getTasksForDateUseCase: GetTasksForDateUseCase,
+    private val getWeeklyTasksUseCase: GetWeeklyTasksUseCase,
     private val saveTaskUseCase: SaveTaskUseCase,
     private val updateTaskStatusUseCase: UpdateTaskStatusUseCase,
     private val deleteTaskUseCase: DeleteTaskUseCase
@@ -85,8 +88,60 @@ class PlannerViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
+    val taskCountsByDate: StateFlow<Map<String, Int>> = observeAuthSessionUseCase()
+        .flatMapLatest { session ->
+            val userId = session.userId.orEmpty()
+            if (userId.isEmpty()) {
+                flowOf(emptyMap())
+            } else {
+                val startDate = DateUtils.getLocalDateOffset(-60)
+                val endDate = DateUtils.getLocalDateOffset(60)
+                getWeeklyTasksUseCase(userId, startDate, endDate).map { tasks ->
+                    tasks.groupingBy { it.scheduledDate }.eachCount()
+                }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap()
+        )
+
     fun setSelectedDate(date: String) {
         _uiState.value = _uiState.value.copy(selectedDate = date)
+    }
+
+    fun jumpToDate(date: String) {
+        _uiState.value = _uiState.value.copy(
+            selectedDate = date,
+            weekAnchorDate = date
+        )
+    }
+
+    fun previousWeek() {
+        val newAnchor = DateUtils.shiftDate(_uiState.value.weekAnchorDate, -7)
+        val newSelected = DateUtils.shiftDate(_uiState.value.selectedDate, -7)
+        _uiState.value = _uiState.value.copy(
+            weekAnchorDate = newAnchor,
+            selectedDate = newSelected
+        )
+    }
+
+    fun nextWeek() {
+        val newAnchor = DateUtils.shiftDate(_uiState.value.weekAnchorDate, 7)
+        val newSelected = DateUtils.shiftDate(_uiState.value.selectedDate, 7)
+        _uiState.value = _uiState.value.copy(
+            weekAnchorDate = newAnchor,
+            selectedDate = newSelected
+        )
+    }
+
+    fun jumpToToday() {
+        val today = DateUtils.getTodayLocalDate()
+        _uiState.value = _uiState.value.copy(
+            selectedDate = today,
+            weekAnchorDate = today
+        )
     }
 
     fun setSelectedSubjectFilter(subjectId: String?) {

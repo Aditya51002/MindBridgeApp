@@ -31,6 +31,33 @@ object DateUtils {
         return getFormatter().format(calendar.time)
     }
 
+    fun shiftDate(localDate: String, offsetDays: Int): String {
+        return try {
+            val date = getFormatter().parse(localDate) ?: return getLocalDateOffset(offsetDays)
+            val calendar = Calendar.getInstance().apply {
+                time = date
+                add(Calendar.DAY_OF_YEAR, offsetDays)
+            }
+            getFormatter().format(calendar.time)
+        } catch (_: Exception) {
+            getLocalDateOffset(offsetDays)
+        }
+    }
+
+    fun getDateWindow(anchorDate: String, daysBefore: Int = 2, daysAfter: Int = 4): List<String> {
+        return (-daysBefore..daysAfter).map { offset -> shiftDate(anchorDate, offset) }
+    }
+
+    fun formatMonthYear(localDate: String): String {
+        return try {
+            val date = getFormatter().parse(localDate)
+            val monthFormat = SimpleDateFormat("MMM yyyy", Locale.US)
+            if (date != null) monthFormat.format(date) else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     fun getShortDayName(localDate: String): String {
         return try {
             val date = getFormatter().parse(localDate)

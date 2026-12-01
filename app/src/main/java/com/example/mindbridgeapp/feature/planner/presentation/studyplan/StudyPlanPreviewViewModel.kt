@@ -36,6 +36,14 @@ class StudyPlanPreviewViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(StudyPlanPreviewUiState())
     val uiState: StateFlow<StudyPlanPreviewUiState> = _uiState.asStateFlow()
 
+    fun setPreviewPlan(plan: GeneratedStudyPlan) {
+        val current = _uiState.value.generatedPlan
+        if (current?.planId == plan.planId) return
+        _uiState.value = StudyPlanPreviewUiState(
+            generatedPlan = plan
+        )
+    }
+
     fun generatePlan(requirements: String, availability: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
@@ -79,8 +87,10 @@ class StudyPlanPreviewViewModel @Inject constructor(
 
     fun acceptPlan() {
         viewModelScope.launch {
-            val currentPlan = _uiState.value.generatedPlan ?: return@launch
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            val state = _uiState.value
+            if (state.isLoading || state.isAccepted) return@launch
+            val currentPlan = state.generatedPlan ?: return@launch
+            _uiState.value = state.copy(isLoading = true, errorMessage = null)
             val session = observeAuthSessionUseCase().first()
             val userId = session.userId.orEmpty()
 
@@ -93,6 +103,7 @@ class StudyPlanPreviewViewModel @Inject constructor(
             } else if (result is Result.Error) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
+                    isAccepted = false,
                     errorMessage = result.message
                 )
             }
@@ -101,8 +112,10 @@ class StudyPlanPreviewViewModel @Inject constructor(
 
     fun rejectPlan() {
         viewModelScope.launch {
-            val currentPlan = _uiState.value.generatedPlan ?: return@launch
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            val state = _uiState.value
+            if (state.isLoading || state.isRejected) return@launch
+            val currentPlan = state.generatedPlan ?: return@launch
+            _uiState.value = state.copy(isLoading = true, errorMessage = null)
             val session = observeAuthSessionUseCase().first()
             val userId = session.userId.orEmpty()
 
