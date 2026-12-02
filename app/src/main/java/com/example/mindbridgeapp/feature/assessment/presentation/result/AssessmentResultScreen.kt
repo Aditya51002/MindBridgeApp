@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
 import com.example.mindbridgeapp.core.ui.buttons.CalmWeekOutlinedButton
 import com.example.mindbridgeapp.core.ui.buttons.CalmWeekPrimaryButton
 import com.example.mindbridgeapp.core.ui.cards.BentoCard
@@ -90,23 +91,9 @@ fun AssessmentResultScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Assessment Result",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onHomeClick) {
-                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Home")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            CalmWeekTopAppBar(
+                title = "Assessment Result",
+                onNavigateBack = onHomeClick
             )
         },
         modifier = modifier

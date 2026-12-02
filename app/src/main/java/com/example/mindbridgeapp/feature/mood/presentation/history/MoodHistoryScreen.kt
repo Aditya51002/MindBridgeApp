@@ -1,5 +1,7 @@
 package com.example.mindbridgeapp.feature.mood.presentation.history
 
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,23 +65,9 @@ fun MoodHistoryScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Mood History",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            CalmWeekTopAppBar(
+                title = "Mood History",
+                onNavigateBack = onBackClick
             )
         },
         modifier = modifier

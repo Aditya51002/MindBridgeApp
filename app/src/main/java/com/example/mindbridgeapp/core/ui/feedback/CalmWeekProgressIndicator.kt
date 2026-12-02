@@ -81,7 +81,9 @@ fun CalmWeekProgressIndicator(
                     .height(height)
                     .clip(RoundedCornerShape(height / 2)),
                 color = color,
-                trackColor = trackColor
+                trackColor = trackColor,
+                gapSize = 0.dp,
+                drawStopIndicator = {}
             )
         }
     }

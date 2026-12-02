@@ -12,4 +12,7 @@ interface AuthRepository {
     fun register(fullName: String, email: String, password: String): Flow<AuthResult<User>>
     fun requestPasswordReset(email: String): Flow<AuthResult<String>>
     suspend fun logout()
+    suspend fun saveCredentials(userId: String, fullName: String, email: String, password: String) {}
+    suspend fun getSavedEmail(): String? = null
+    suspend fun clearSavedCredentials() {}
 }

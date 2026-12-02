@@ -1,5 +1,7 @@
 package com.example.mindbridgeapp.feature.journal
 
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,38 +90,23 @@ fun ExamJournalScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Exam Stress Journal",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            CalmWeekTopAppBar(
+                title = "Exam Stress Journal",
+                onNavigateBack = onBackClick
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editingEntry = null
-                    showEditorSheet = true
-                },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "New Journal Entry")
+            if (entries.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = {
+                        editingEntry = null
+                        showEditorSheet = true
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = "New Journal Entry")
+                }
             }
         },
         modifier = modifier
@@ -132,7 +119,12 @@ fun ExamJournalScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 16.dp,
+                    bottom = if (entries.isNotEmpty()) 88.dp else 16.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {

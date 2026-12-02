@@ -13,11 +13,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,8 +51,10 @@ fun LoginRoute(
     LoginScreen(
         uiState = uiState,
         onLoginClick = { email, password ->
-            viewModel.login(email, password, onLoginSuccess)
+            viewModel.login(email, password, promptToSaveCredentials = true, onSuccess = onLoginSuccess)
         },
+        onConfirmSaveCredentials = { viewModel.confirmSaveCredentials() },
+        onDismissSaveCredentials = { viewModel.dismissSaveCredentialsPrompt() },
         onNavigateToRegister = onNavigateToRegister,
         onNavigateToForgotPassword = onNavigateToForgotPassword,
         modifier = modifier
@@ -62,10 +67,40 @@ fun LoginScreen(
     onLoginClick: (String, String) -> Unit,
     onNavigateToRegister: () -> Unit,
     onNavigateToForgotPassword: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onConfirmSaveCredentials: () -> Unit = {},
+    onDismissSaveCredentials: () -> Unit = {}
 ) {
-    var email by remember { mutableStateOf("student@calmweek.app") }
-    var password by remember { mutableStateOf("Password123!") }
+    var email by remember { mutableStateOf(uiState.savedEmail.orEmpty()) }
+    var password by remember { mutableStateOf("") }
+
+    LaunchedEffect(uiState.savedEmail) {
+        if (email.isBlank() && !uiState.savedEmail.isNullOrBlank()) {
+            email = uiState.savedEmail
+        }
+    }
+
+    if (uiState.showSaveCredentialsPrompt) {
+        AlertDialog(
+            onDismissRequest = onDismissSaveCredentials,
+            title = { Text("Save Login Credentials?") },
+            text = {
+                Text(
+                    "Would you like to save your login credentials on this device? This will make signing in easier next time, including when you're offline."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirmSaveCredentials) {
+                    Text("Save credentials")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissSaveCredentials) {
+                    Text("Not now")
+                }
+            }
+        )
+    }
 
     Scaffold(modifier = modifier) { innerPadding ->
         Surface(

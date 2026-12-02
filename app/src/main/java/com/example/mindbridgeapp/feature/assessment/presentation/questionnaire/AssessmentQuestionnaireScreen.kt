@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mindbridgeapp.core.ui.buttons.CalmWeekOutlinedButton
 import com.example.mindbridgeapp.core.ui.buttons.CalmWeekPrimaryButton
 import com.example.mindbridgeapp.core.ui.cards.CalmWeekCard
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
 import com.example.mindbridgeapp.core.ui.feedback.CalmWeekProgressIndicator
 import com.example.mindbridgeapp.feature.assessment.domain.model.AnswerOption
 import com.example.mindbridgeapp.feature.assessment.domain.model.Question
@@ -93,23 +94,9 @@ fun AssessmentQuestionnaireScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Question ${currentIndex + 1} of ${questions.size}",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            CalmWeekTopAppBar(
+                title = "Question ${currentIndex + 1} of ${questions.size}",
+                onNavigateBack = onBackClick
             )
         },
         modifier = modifier

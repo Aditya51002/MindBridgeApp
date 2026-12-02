@@ -21,8 +21,8 @@ class RegisterUseCase @Inject constructor(
         val trimmedName = fullName.trim()
         val trimmedEmail = email.trim()
 
-        if (trimmedName.isEmpty()) {
-            return flowOf(AuthResult.Error("Full name is required."))
+        if (trimmedName.length !in 2..100) {
+            return flowOf(AuthResult.Error("Full name must be between 2 and 100 characters."))
         }
         if (trimmedEmail.isEmpty()) {
             return flowOf(AuthResult.Error("Email address is required."))
@@ -30,8 +30,11 @@ class RegisterUseCase @Inject constructor(
         if (!EmailValidator.isValid(trimmedEmail)) {
             return flowOf(AuthResult.Error("Please enter a valid email address."))
         }
-        if (password.length < 8) {
-            return flowOf(AuthResult.Error("Password must be at least 8 characters."))
+        if (password.length !in 8..128) {
+            return flowOf(AuthResult.Error("Password must be between 8 and 128 characters."))
+        }
+        if (password.none { it in 'A'..'Z' } || password.none { it in 'a'..'z' } || password.none { it in '0'..'9' }) {
+            return flowOf(AuthResult.Error("Password must include an uppercase letter, a lowercase letter, and a number."))
         }
         if (password != confirmPassword) {
             return flowOf(AuthResult.Error("Passwords do not match."))

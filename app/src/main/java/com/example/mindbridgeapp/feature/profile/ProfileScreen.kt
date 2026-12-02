@@ -1,5 +1,7 @@
 package com.example.mindbridgeapp.feature.profile
 
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +70,7 @@ fun ProfileRoute(
     syncStatusViewModel: SyncStatusViewModel = hiltViewModel()
 ) {
     val session by authViewModel.sessionState.collectAsStateWithLifecycle()
+    val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val timerPrefs by timerViewModel.preferences.collectAsStateWithLifecycle()
     val syncSummary by syncStatusViewModel.syncSummary.collectAsStateWithLifecycle()
 
@@ -83,6 +86,8 @@ fun ProfileRoute(
         onNavigateToAICompanion = onNavigateToAICompanion,
         onLogoutClick = { authViewModel.logout(onLogoutSuccess) },
         onBackClick = onBackClick,
+        hasSavedCredentials = authUiState.hasSavedCredentials,
+        onForgetSavedCredentials = { authViewModel.forgetSavedCredentials() },
         modifier = modifier
     )
 }
@@ -101,30 +106,15 @@ fun ProfileScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     syncSummary: SyncSummary = SyncSummary(),
-    onSyncNow: () -> Unit = {}
+    onSyncNow: () -> Unit = {},
+    hasSavedCredentials: Boolean = false,
+    onForgetSavedCredentials: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Profile & Settings",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            CalmWeekTopAppBar(
+                title = "Profile & Settings",
+                onNavigateBack = onBackClick
             )
         },
         modifier = modifier
@@ -378,7 +368,28 @@ fun ProfileScreen(
                     }
                 }
 
-                // 6. Logout
+                // 6. Security & Account
+                if (hasSavedCredentials) {
+                    item {
+                        SectionLabel("Saved Credentials")
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CalmWeekCard {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = "Your login credentials are encrypted on this device for quicker and offline sign-in.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                CalmWeekOutlinedButton(
+                                    text = "Forget Saved Credentials",
+                                    onClick = onForgetSavedCredentials
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 7. Logout
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
                     CalmWeekOutlinedButton(

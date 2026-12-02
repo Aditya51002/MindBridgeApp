@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,7 +38,8 @@ class AuthViewModelTest {
             LoginUseCase(fakeRepository),
             RegisterUseCase(fakeRepository),
             RequestPasswordResetUseCase(fakeRepository),
-            LogoutUseCase(fakeRepository)
+            LogoutUseCase(fakeRepository),
+            fakeRepository
         )
     }
 
@@ -83,6 +85,39 @@ class AuthViewModelTest {
     fun requestPasswordReset_withValidEmail_setsSuccessMessage() = runTest {
         viewModel.requestPasswordReset("student@calmweek.app")
         assertNotNull(viewModel.uiState.value.successMessage)
+    }
+
+    @Test
+    fun login_withPromptToSave_showsPromptAndCompletesOnDismiss() = runTest {
+        var successCalled = false
+        viewModel.login("student@calmweek.app", "Password123!", promptToSaveCredentials = true) {
+            successCalled = true
+        }
+
+        assertTrue(viewModel.uiState.value.showSaveCredentialsPrompt)
+        assertFalse(successCalled)
+
+        viewModel.dismissSaveCredentialsPrompt()
+        assertFalse(viewModel.uiState.value.showSaveCredentialsPrompt)
+        assertTrue(successCalled)
+        assertFalse(viewModel.uiState.value.hasSavedCredentials)
+    }
+
+    @Test
+    fun confirmAndForgetSavedCredentials_updatesState() = runTest {
+        var successCalled = false
+        viewModel.login("student@calmweek.app", "Password123!", promptToSaveCredentials = true) {
+            successCalled = true
+        }
+        viewModel.confirmSaveCredentials()
+
+        assertTrue(successCalled)
+        assertTrue(viewModel.uiState.value.hasSavedCredentials)
+        assertEquals("student@calmweek.app", viewModel.uiState.value.savedEmail)
+
+        viewModel.forgetSavedCredentials()
+        assertFalse(viewModel.uiState.value.hasSavedCredentials)
+        assertNull(viewModel.uiState.value.savedEmail)
     }
 
     private fun assertNotNull(value: Any?) {

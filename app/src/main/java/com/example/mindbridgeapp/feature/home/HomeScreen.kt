@@ -1,5 +1,8 @@
 package com.example.mindbridgeapp.feature.home
 
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopBarAction
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -128,23 +131,9 @@ fun HomeScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = dashboardState.greeting.ifBlank { "Welcome back" },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = DateUtils.formatDateForDisplay(DateUtils.getTodayLocalDate()),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
+            CalmWeekTopAppBar(
+                title = dashboardState.greeting.ifBlank { "Welcome back" },
+                subtitle = DateUtils.formatDateForDisplay(DateUtils.getTodayLocalDate()),
                 actions = {
                     if (syncSummary.state != SyncState.ONLINE) {
                         SyncStatusBadge(
@@ -152,24 +141,18 @@ fun HomeScreen(
                             modifier = Modifier.padding(end = 4.dp)
                         )
                     }
-                    IconButton(onClick = { onNavigateToRoute(ScreenRoute.Notifications.route) }) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsNone,
-                            contentDescription = "Notifications"
-                        )
-                    }
-                    IconButton(onClick = { onNavigateToRoute(ScreenRoute.Profile.route) }) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = "Profile and Settings",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    CalmWeekTopBarAction(
+                        icon = Icons.Default.NotificationsNone,
+                        contentDescription = "Notifications",
+                        onClick = { onNavigateToRoute(ScreenRoute.Notifications.route) }
+                    )
+                    CalmWeekTopBarAction(
+                        icon = Icons.Default.AccountCircle,
+                        contentDescription = "Profile and Settings",
+                        tint = MaterialTheme.colorScheme.primary,
+                        onClick = { onNavigateToRoute(ScreenRoute.Profile.route) }
+                    )
+                }
             )
         },
         modifier = modifier

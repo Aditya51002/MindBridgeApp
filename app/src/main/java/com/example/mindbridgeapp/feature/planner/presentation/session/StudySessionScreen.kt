@@ -1,5 +1,8 @@
 package com.example.mindbridgeapp.feature.planner.presentation.session
 
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopBarAction
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -207,28 +210,16 @@ fun StudySessionScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (isBreak) "Take a Break" else "Study Session",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            CalmWeekTopAppBar(
+                title = if (isBreak) "Take a Break" else "Study Session",
+                onNavigateBack = onBackClick,
                 actions = {
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(imageVector = Icons.Default.Settings, contentDescription = "Timer Preferences")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    CalmWeekTopBarAction(
+                        icon = Icons.Default.Settings,
+                        contentDescription = "Timer Preferences",
+                        onClick = { showSettings = true }
+                    )
+                }
             )
         },
         modifier = modifier

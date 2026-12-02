@@ -1,5 +1,8 @@
 package com.example.mindbridgeapp.feature.notifications
 
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopBarAction
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -126,44 +129,25 @@ fun NotificationsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Notifications",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
+            CalmWeekTopAppBar(
+                title = "Notifications",
+                onNavigateBack = onBackClick,
                 actions = {
                     if (notifications.any { !it.isRead }) {
-                        IconButton(onClick = onMarkAllRead) {
-                            Icon(
-                                imageVector = Icons.Default.DoneAll,
-                                contentDescription = "Mark all as read"
-                            )
-                        }
+                        CalmWeekTopBarAction(
+                            icon = Icons.Default.DoneAll,
+                            contentDescription = "Mark all as read",
+                            onClick = onMarkAllRead
+                        )
                     }
                     if (notifications.isNotEmpty()) {
-                        IconButton(onClick = onClearAll) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = "Clear notifications"
-                            )
-                        }
+                        CalmWeekTopBarAction(
+                            icon = Icons.Default.DeleteSweep,
+                            contentDescription = "Clear notifications",
+                            onClick = onClearAll
+                        )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                }
             )
         },
         modifier = modifier

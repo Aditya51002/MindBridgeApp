@@ -3,6 +3,7 @@ package com.example.mindbridgeapp.feature.auth.data.repository
 import com.example.mindbridgeapp.core.sync.ConnectivityMonitor
 import com.example.mindbridgeapp.core.sync.SyncScheduler
 import com.example.mindbridgeapp.feature.auth.data.datasource.AuthLocalDataSource
+import com.example.mindbridgeapp.feature.auth.data.datasource.SecureTokenStorage
 import com.example.mindbridgeapp.feature.auth.data.remote.AuthApiService
 import com.example.mindbridgeapp.feature.auth.data.remote.LoginRequestDto
 import com.example.mindbridgeapp.feature.auth.data.remote.RegisterRequestDto
@@ -19,10 +20,15 @@ import javax.inject.Singleton
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
     private val localDataSource: AuthLocalDataSource,
+    private val secureTokenStorage: SecureTokenStorage,
     private val authApiService: AuthApiService,
     private val connectivityMonitor: ConnectivityMonitor,
     private val syncScheduler: SyncScheduler
 ) : AuthRepository {
+
+    companion object {
+        private const val OFFLINE_SESSION_MARKER = "offline_local_session"
+    }
 
     override fun observeSession(): Flow<AuthSession> = localDataSource.sessionFlow
 
@@ -33,7 +39,14 @@ class AuthRepositoryImpl @Inject constructor(
     override fun login(email: String, password: String): Flow<AuthResult<User>> = flow {
         emit(AuthResult.Loading)
         if (!connectivityMonitor.checkCurrentConnectivity()) {
-            emit(AuthResult.Error("Internet connection is required to sign in."))
+            val saved = secureTokenStorage.verifySavedPassword(email, password)
+            if (saved != null) {
+                val existingToken = secureTokenStorage.getToken() ?: OFFLINE_SESSION_MARKER
+                localDataSource.saveActiveSession(saved.userId, saved.fullName, saved.email, existingToken)
+                emit(AuthResult.Success(User(saved.userId, saved.fullName, saved.email)))
+            } else {
+                emit(AuthResult.Error("Internet connection is required to sign in."))
+            }
             return@flow
         }
 
@@ -108,7 +121,22 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun logout() {
-        // Clears active session and encrypted token without deleting unsynchronized local Room data
+        // Clears active session and encrypted token without deleting unsynchronized local Room data or saved credentials
         localDataSource.clearSession()
+    }
+
+    override suspend fun saveCredentials(
+        userId: String,
+        fullName: String,
+        email: String,
+        password: String
+    ) {
+        secureTokenStorage.saveCredentials(userId, fullName, email, password)
+    }
+
+    override suspend fun getSavedEmail(): String? = secureTokenStorage.getSavedCredentials()?.email
+
+    override suspend fun clearSavedCredentials() {
+        secureTokenStorage.clearSavedCredentials()
     }
 }

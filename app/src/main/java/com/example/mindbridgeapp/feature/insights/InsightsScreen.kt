@@ -1,5 +1,7 @@
 package com.example.mindbridgeapp.feature.insights
 
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,19 +119,7 @@ fun InsightsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Wellness & Study Insights",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
+            CalmWeekTopAppBar(title = "Wellness & Study Insights")
         },
         modifier = modifier
     ) { innerPadding ->

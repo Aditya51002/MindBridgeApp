@@ -1,5 +1,8 @@
 package com.example.mindbridgeapp.feature.chatbot.presentation.chat
 
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
+import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopBarAction
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -209,62 +212,27 @@ fun ChatScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Psychology,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        Column {
-                            Text(
-                                text = "CalmWeek AI",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Your supportive wellness companion",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBackClick) {
-                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                },
+            CalmWeekTopAppBar(
+                title = "CalmWeek AI",
+                subtitle = "Your supportive wellness companion",
+                onNavigateBack = if (showBackButton) onBackClick else null,
                 actions = {
-                    IconButton(onClick = onStartNewChat) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = "New Chat")
-                    }
-                    IconButton(onClick = { showHistorySheet = true }) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.List, contentDescription = "Chat History")
-                    }
-                    IconButton(onClick = { showSettingsSheet = true }) {
-                        Icon(imageVector = Icons.Default.Tune, contentDescription = "Context Settings")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    CalmWeekTopBarAction(
+                        icon = Icons.Default.Add,
+                        contentDescription = "New Chat",
+                        onClick = onStartNewChat
+                    )
+                    CalmWeekTopBarAction(
+                        icon = Icons.AutoMirrored.Filled.List,
+                        contentDescription = "Chat History",
+                        onClick = { showHistorySheet = true }
+                    )
+                    CalmWeekTopBarAction(
+                        icon = Icons.Default.Tune,
+                        contentDescription = "Context Settings",
+                        onClick = { showSettingsSheet = true }
+                    )
+                }
             )
         },
         bottomBar = {
@@ -272,7 +240,6 @@ fun ChatScreen(
                 tonalElevation = 8.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
                     .imePadding()
             ) {
                 Row(
