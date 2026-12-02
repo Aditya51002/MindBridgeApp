@@ -2,6 +2,10 @@ package com.example.mindbridgeapp.feature.chatbot.presentation.chat
 
 import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopAppBar
 import com.example.mindbridgeapp.core.designsystem.components.CalmWeekTopBarAction
+import com.example.mindbridgeapp.core.ui.text.MarkdownText
+import com.example.mindbridgeapp.feature.planner.data.parser.StudyPlanParseResult
+import com.example.mindbridgeapp.feature.planner.data.parser.StudyPlanParser
+import com.example.mindbridgeapp.feature.planner.domain.model.ProposedStudySession
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -158,8 +162,10 @@ fun ChatRoute(
         onSyncPreviewPlan = { studyPlanViewModel.setPreviewPlan(it) },
         onAcceptPlan = { studyPlanViewModel.acceptPlan() },
         onRejectPlan = { studyPlanViewModel.rejectPlan() },
+        onEditSession = { studyPlanViewModel.updateSession(it) },
         onRemoveSession = { studyPlanViewModel.removeSession(it) },
         onClearError = { chatViewModel.clearError() },
+        onRetryLastMessage = { chatViewModel.retryLastMessage() },
         onOpenCalmCorner = onOpenCalmCorner,
         onOpenPlanner = onOpenPlanner,
         onBackClick = onBackClick,
@@ -189,7 +195,9 @@ fun ChatScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     onSyncPreviewPlan: (GeneratedStudyPlan) -> Unit = {},
+    onEditSession: (ProposedStudySession) -> Unit = {},
     onClearError: () -> Unit = {},
+    onRetryLastMessage: () -> Unit = {},
     onOpenCalmCorner: () -> Unit = {},
     onOpenPlanner: () -> Unit = {},
     showBackButton: Boolean = true,
@@ -202,11 +210,13 @@ fun ChatScreen(
 
     val listState = rememberLazyListState()
 
-    val jsonParser = remember { Json { ignoreUnknownKeys = true } }
-
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val nearBottom = messages.size <= 2 || lastVisible >= messages.size - 3
+            if (nearBottom) {
+                listState.animateScrollToItem(messages.size - 1)
+            }
         }
     }
 
@@ -361,8 +371,8 @@ fun ChatScreen(
                         CalmWeekErrorState(
                             title = "Message Error",
                             message = error,
-                            retryLabel = "Dismiss",
-                            onRetry = onClearError,
+                            retryLabel = if (uiState.lastFailedMessage != null) "Retry" else "Dismiss",
+                            onRetry = if (uiState.lastFailedMessage != null) onRetryLastMessage else onClearError,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }
@@ -461,42 +471,52 @@ fun ChatScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(messages, key = { it.id }) { message ->
-                            if (message.role == MessageRole.ASSISTANT && message.content.trim().startsWith("{") && message.content.contains("planId")) {
-                                val parsedPlan = try {
-                                    jsonParser.decodeFromString<GeneratedStudyPlan>(message.content.trim())
-                                } catch (_: Exception) { null }
-
-                                if (parsedPlan != null) {
-                                    val isLatestMessage = message.id == messages.lastOrNull()?.id
-                                    if (isLatestMessage) {
-                                        LaunchedEffect(parsedPlan.planId) {
-                                            onSyncPreviewPlan(parsedPlan)
+                            if (message.role == MessageRole.ASSISTANT) {
+                                when (val parsed = remember(message.id, message.content) { StudyPlanParser.parse(message.content) }) {
+                                    is StudyPlanParseResult.StructuredPlan -> {
+                                        val parsedPlan = parsed.plan
+                                        val isLatestMessage = message.id == messages.lastOrNull()?.id
+                                        if (isLatestMessage) {
+                                            LaunchedEffect(parsedPlan.planId) {
+                                                onSyncPreviewPlan(parsedPlan)
+                                            }
                                         }
-                                    }
 
-                                    val matchesSyncedPlan = studyPlanState.generatedPlan?.planId == parsedPlan.planId
-                                    val displayPlan = if (isLatestMessage && matchesSyncedPlan) {
-                                        studyPlanState.generatedPlan ?: parsedPlan
-                                    } else {
-                                        parsedPlan
-                                    }
-                                    val isAccepted = isLatestMessage && studyPlanState.isAccepted && matchesSyncedPlan
-                                    val isRejected = isLatestMessage && studyPlanState.isRejected
+                                        val matchesSyncedPlan = studyPlanState.generatedPlan?.planId == parsedPlan.planId
+                                        val displayPlan = if (isLatestMessage && matchesSyncedPlan) {
+                                            studyPlanState.generatedPlan ?: parsedPlan
+                                        } else {
+                                            parsedPlan
+                                        }
+                                        val isAccepted = isLatestMessage && studyPlanState.isAccepted && matchesSyncedPlan
+                                        val isRejected = isLatestMessage && studyPlanState.isRejected
 
-                                    StudyPlanPreviewCard(
-                                        plan = displayPlan,
-                                        isLoading = studyPlanState.isLoading && isLatestMessage,
-                                        errorMessage = if (isLatestMessage) studyPlanState.errorMessage else null,
-                                        isAccepted = isAccepted,
-                                        isRejected = isRejected,
-                                        isInteractive = isLatestMessage,
-                                        onAccept = onAcceptPlan,
-                                        onReject = onRejectPlan,
-                                        onRemoveSession = onRemoveSession,
-                                        modifier = Modifier.padding(bottom = 8.dp)
-                                    )
-                                } else {
-                                    ChatMessageBubble(message = message)
+                                        StudyPlanPreviewCard(
+                                            plan = displayPlan,
+                                            isLoading = studyPlanState.isLoading && isLatestMessage,
+                                            errorMessage = if (isLatestMessage) studyPlanState.errorMessage else null,
+                                            isAccepted = isAccepted,
+                                            isRejected = isRejected,
+                                            isInteractive = isLatestMessage,
+                                            onAccept = onAcceptPlan,
+                                            onReject = onRejectPlan,
+                                            onEditSession = onEditSession,
+                                            onRemoveSession = onRemoveSession,
+                                            modifier = Modifier.padding(bottom = 8.dp)
+                                        )
+                                    }
+                                    is StudyPlanParseResult.MalformedPlan -> {
+                                        CalmWeekErrorState(
+                                            title = "Study Plan Format Error",
+                                            message = parsed.error,
+                                            retryLabel = if (uiState.lastFailedMessage != null) "Retry" else null,
+                                            onRetry = if (uiState.lastFailedMessage != null) onRetryLastMessage else ({}),
+                                            modifier = Modifier.padding(bottom = 8.dp)
+                                        )
+                                    }
+                                    is StudyPlanParseResult.PlainText -> {
+                                        ChatMessageBubble(message = message)
+                                    }
                                 }
                             } else {
                                 ChatMessageBubble(message = message)
@@ -601,13 +621,20 @@ private fun ChatMessageBubble(
                 .padding(14.dp)
         ) {
             Column {
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor,
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp
-                )
+                if (isUser) {
+                    Text(
+                        text = message.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = textColor,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp
+                    )
+                } else {
+                    MarkdownText(
+                        markdown = message.content,
+                        color = textColor
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
 

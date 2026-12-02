@@ -7,6 +7,7 @@ import com.example.mindbridgeapp.feature.auth.domain.usecase.ObserveAuthSessionU
 import com.example.mindbridgeapp.feature.chatbot.domain.model.ChatContextPreferences
 import com.example.mindbridgeapp.feature.chatbot.domain.model.ChatMessage
 import com.example.mindbridgeapp.feature.chatbot.domain.model.Conversation
+import com.example.mindbridgeapp.feature.chatbot.domain.model.ConversationType
 import com.example.mindbridgeapp.feature.chatbot.domain.usecase.CreateConversationUseCase
 import com.example.mindbridgeapp.feature.chatbot.domain.usecase.DeleteConversationUseCase
 import com.example.mindbridgeapp.feature.chatbot.domain.usecase.GetChatMessagesUseCase
@@ -29,6 +30,7 @@ data class ChatUiState(
     val activeConversationId: String? = null,
     val isSending: Boolean = false,
     val errorMessage: String? = null,
+    val lastFailedMessage: String? = null,
     val contextPreferences: ChatContextPreferences = ChatContextPreferences()
 )
 
@@ -49,7 +51,7 @@ class ChatViewModel @Inject constructor(
     val conversations: StateFlow<List<Conversation>> = observeAuthSessionUseCase()
         .flatMapLatest { session ->
             val userId = session.userId.orEmpty()
-            if (userId.isEmpty()) flowOf(emptyList()) else getConversationsUseCase(userId)
+            if (userId.isEmpty()) flowOf(emptyList()) else getConversationsUseCase(userId, ConversationType.WELLNESS)
         }
         .stateIn(
             scope = viewModelScope,
@@ -80,7 +82,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             val session = observeAuthSessionUseCase().first()
             val userId = session.userId.orEmpty()
-            val result = createConversationUseCase(userId)
+            val result = createConversationUseCase(userId, conversationType = ConversationType.WELLNESS)
             if (result is Result.Success) {
                 _uiState.value = _uiState.value.copy(
                     activeConversationId = result.data.id,
@@ -112,12 +114,16 @@ class ChatViewModel @Inject constructor(
 
             var activeId = _uiState.value.activeConversationId
             if (activeId.isNullOrEmpty()) {
-                val createResult = createConversationUseCase(userId)
+                val createResult = createConversationUseCase(userId, conversationType = ConversationType.WELLNESS)
                 if (createResult is Result.Success) {
                     activeId = createResult.data.id
                     _uiState.value = _uiState.value.copy(activeConversationId = activeId)
                 } else if (createResult is Result.Error) {
-                    _uiState.value = _uiState.value.copy(isSending = false, errorMessage = createResult.message)
+                    _uiState.value = _uiState.value.copy(
+                        isSending = false,
+                        errorMessage = createResult.message,
+                        lastFailedMessage = content
+                    )
                     return@launch
                 }
             }
@@ -136,9 +142,17 @@ class ChatViewModel @Inject constructor(
             )
 
             if (result is Result.Success) {
-                _uiState.value = _uiState.value.copy(isSending = false)
+                _uiState.value = _uiState.value.copy(
+                    activeConversationId = result.data.conversationId,
+                    isSending = false,
+                    lastFailedMessage = null
+                )
             } else if (result is Result.Error) {
-                _uiState.value = _uiState.value.copy(isSending = false, errorMessage = result.message)
+                _uiState.value = _uiState.value.copy(
+                    isSending = false,
+                    errorMessage = result.message,
+                    lastFailedMessage = content
+                )
             }
         }
     }
@@ -174,6 +188,12 @@ class ChatViewModel @Inject constructor(
     }
 
     fun clearError() {
-        _uiState.value = _uiState.value.copy(errorMessage = null)
+        _uiState.value = _uiState.value.copy(errorMessage = null, lastFailedMessage = null)
+    }
+
+    fun retryLastMessage() {
+        val failed = _uiState.value.lastFailedMessage ?: return
+        clearError()
+        sendMessage(failed)
     }
 }

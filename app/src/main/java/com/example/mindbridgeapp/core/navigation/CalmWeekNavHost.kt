@@ -41,9 +41,11 @@ import com.example.mindbridgeapp.feature.auth.presentation.splash.SplashRoute
 import com.example.mindbridgeapp.feature.chatbot.presentation.chat.ChatRoute
 import com.example.mindbridgeapp.feature.home.HomeRoute
 import com.example.mindbridgeapp.feature.insights.InsightsRoute
+import com.example.mindbridgeapp.feature.learningprofile.presentation.LearningProfileRoute
 import com.example.mindbridgeapp.feature.journal.ExamJournalScreen
 import com.example.mindbridgeapp.feature.mood.presentation.history.MoodHistoryRoute
 import com.example.mindbridgeapp.feature.notifications.NotificationsRoute
+import com.example.mindbridgeapp.feature.planner.presentation.aiplanner.AIStudyPlannerRoute
 import com.example.mindbridgeapp.feature.planner.presentation.dashboard.PlannerDashboardRoute
 import com.example.mindbridgeapp.feature.planner.presentation.history.StudyHistoryRoute
 import com.example.mindbridgeapp.feature.planner.presentation.session.StudySessionRoute
@@ -208,7 +210,7 @@ fun CalmWeekNavHost(
                         navController.navigate(ScreenRoute.StudySession.createRoute(taskId, title))
                     },
                     onNavigateToAIPlanner = {
-                        navigateToPrimaryTab(ScreenRoute.AISupport.route)
+                        navController.navigate(ScreenRoute.AIStudyPlanner.route)
                     },
                     onNavigateToHistory = {
                         navController.navigate(ScreenRoute.StudyHistory.route)
@@ -266,6 +268,12 @@ fun CalmWeekNavHost(
                 )
             }
 
+            composable(ScreenRoute.AIStudyPlanner.route) {
+                AIStudyPlannerRoute(
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
             composable(ScreenRoute.ExamJournal.route) {
                 ExamJournalScreen(
                     onBackClick = { navController.popBackStack() }
@@ -284,6 +292,9 @@ fun CalmWeekNavHost(
                     onBackClick = { navController.popBackStack() },
                     onNavigateToAssessment = {
                         navController.navigate(ScreenRoute.AssessmentIntro.route)
+                    },
+                    onNavigateToLearningProfile = {
+                        navController.navigate(ScreenRoute.LearningProfile.route)
                     },
                     onNavigateToAICompanion = {
                         navigateToPrimaryTab(ScreenRoute.AISupport.route)
@@ -373,6 +384,12 @@ fun CalmWeekNavHost(
                     onSelectAssessment = { assessmentId ->
                         navController.navigate(ScreenRoute.AssessmentResult.createRoute(assessmentId))
                     },
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            composable(ScreenRoute.LearningProfile.route) {
+                LearningProfileRoute(
                     onBackClick = { navController.popBackStack() }
                 )
             }

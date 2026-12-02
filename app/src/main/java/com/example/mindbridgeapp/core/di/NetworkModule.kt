@@ -4,6 +4,7 @@ import com.example.mindbridgeapp.core.sync.SyncApiService
 import com.example.mindbridgeapp.feature.auth.data.datasource.SecureTokenStorage
 import com.example.mindbridgeapp.feature.auth.data.remote.AuthApiService
 import com.example.mindbridgeapp.feature.chatbot.data.remote.AIApiService
+import com.example.mindbridgeapp.feature.learningprofile.data.remote.LearningProfileApiService
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
 import dagger.Provides
@@ -38,7 +39,7 @@ object NetworkModule {
     ): OkHttpClient {
         val authInterceptor = Interceptor { chain ->
             val token = runBlocking { secureTokenStorage.getToken() }
-            val request = if (!token.isNullOrBlank()) {
+            val request = if (!token.isNullOrBlank() && token != "offline_local_session") {
                 chain.request().newBuilder()
                     .addHeader("Authorization", "Bearer $token")
                     .build()
@@ -53,8 +54,9 @@ object NetworkModule {
             .addInterceptor(HttpLoggingInterceptor().apply {
                 level = HttpLoggingInterceptor.Level.BASIC
             })
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(45, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(45, TimeUnit.SECONDS)
             .build()
     }
 
@@ -76,6 +78,11 @@ object NetworkModule {
     @Singleton
     fun provideAIApiService(retrofit: Retrofit): AIApiService =
         retrofit.create(AIApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideLearningProfileApiService(retrofit: Retrofit): LearningProfileApiService =
+        retrofit.create(LearningProfileApiService::class.java)
 
     @Provides
     @Singleton

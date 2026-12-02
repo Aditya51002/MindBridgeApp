@@ -4,6 +4,7 @@ import com.example.mindbridgeapp.core.common.Result
 import com.example.mindbridgeapp.feature.chatbot.domain.model.ChatContextPreferences
 import com.example.mindbridgeapp.feature.chatbot.domain.model.ChatMessage
 import com.example.mindbridgeapp.feature.chatbot.domain.model.Conversation
+import com.example.mindbridgeapp.feature.chatbot.domain.model.ConversationType
 import com.example.mindbridgeapp.feature.chatbot.domain.repository.ChatRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -11,8 +12,11 @@ import javax.inject.Inject
 class GetConversationsUseCase @Inject constructor(
     private val chatRepository: ChatRepository
 ) {
-    operator fun invoke(userId: String): Flow<List<Conversation>> {
-        return chatRepository.getConversations(userId)
+    operator fun invoke(
+        userId: String,
+        conversationType: ConversationType = ConversationType.WELLNESS
+    ): Flow<List<Conversation>> {
+        return chatRepository.getConversations(userId, conversationType)
     }
 }
 
@@ -27,9 +31,13 @@ class GetChatMessagesUseCase @Inject constructor(
 class CreateConversationUseCase @Inject constructor(
     private val chatRepository: ChatRepository
 ) {
-    suspend operator fun invoke(userId: String, initialTitle: String? = null): Result<Conversation> {
+    suspend operator fun invoke(
+        userId: String,
+        initialTitle: String? = null,
+        conversationType: ConversationType = ConversationType.WELLNESS
+    ): Result<Conversation> {
         if (userId.isBlank()) return Result.Error(message = "User is not authenticated.")
-        return chatRepository.createConversation(userId, initialTitle)
+        return chatRepository.createConversation(userId, initialTitle, conversationType)
     }
 }
 

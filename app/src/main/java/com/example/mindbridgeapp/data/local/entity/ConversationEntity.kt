@@ -8,7 +8,8 @@ import androidx.room.PrimaryKey
     tableName = "chat_conversations",
     indices = [
         Index(value = ["userId"]),
-        Index(value = ["updatedAt"])
+        Index(value = ["updatedAt"]),
+        Index(value = ["userId", "conversationType"])
     ]
 )
 data class ConversationEntity(
@@ -17,5 +18,6 @@ data class ConversationEntity(
     val userId: String,
     val title: String,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val conversationType: String = "WELLNESS"
 )

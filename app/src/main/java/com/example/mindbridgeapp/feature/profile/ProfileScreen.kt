@@ -62,6 +62,7 @@ import com.example.mindbridgeapp.feature.planner.presentation.session.StudyTimer
 fun ProfileRoute(
     onBackClick: () -> Unit,
     onNavigateToAssessment: () -> Unit,
+    onNavigateToLearningProfile: () -> Unit,
     onNavigateToAICompanion: () -> Unit,
     onLogoutSuccess: () -> Unit,
     modifier: Modifier = Modifier,
@@ -83,6 +84,7 @@ fun ProfileRoute(
         onSyncNow = { syncStatusViewModel.syncNow() },
         onUpdateTimerPreferences = { timerViewModel.updatePreferences(it) },
         onNavigateToAssessment = onNavigateToAssessment,
+        onNavigateToLearningProfile = onNavigateToLearningProfile,
         onNavigateToAICompanion = onNavigateToAICompanion,
         onLogoutClick = { authViewModel.logout(onLogoutSuccess) },
         onBackClick = onBackClick,
@@ -101,6 +103,7 @@ fun ProfileScreen(
     timerPreferences: TimerPreferences,
     onUpdateTimerPreferences: (TimerPreferences) -> Unit,
     onNavigateToAssessment: () -> Unit,
+    onNavigateToLearningProfile: () -> Unit,
     onNavigateToAICompanion: () -> Unit,
     onLogoutClick: () -> Unit,
     onBackClick: () -> Unit,
@@ -191,6 +194,11 @@ fun ProfileScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                CalmWeekOutlinedButton(
+                                    text = "Learning Profile",
+                                    onClick = onNavigateToLearningProfile,
+                                    icon = Icons.Default.Psychology
+                                )
                                 SyncStatusBadge(summary = syncSummary)
                             }
 

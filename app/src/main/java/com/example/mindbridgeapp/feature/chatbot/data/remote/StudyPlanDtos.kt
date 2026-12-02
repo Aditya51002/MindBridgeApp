@@ -37,3 +37,19 @@ data class GeneratePlanResponse(
     val status: String,
     val sessions: List<ProposedSessionDto>
 )
+
+@Serializable
+data class StudyPlanUpdateRequest(
+    val status: String,
+    val sessions: List<ProposedSessionDto>
+)
+
+@Serializable
+data class StudyPlanStatusUpdateRequest(
+    val status: String
+)
+
+@Serializable
+data class ApiErrorResponse(
+    val message: String
+)

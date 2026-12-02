@@ -20,12 +20,21 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,8 +50,10 @@ import com.example.mindbridgeapp.core.ui.feedback.CalmWeekLoadingIndicator
 import com.example.mindbridgeapp.core.ui.feedback.CalmWeekSuccessMessage
 import com.example.mindbridgeapp.feature.planner.domain.model.GeneratedStudyPlan
 import com.example.mindbridgeapp.feature.planner.domain.model.ProposedStudySession
+import com.example.mindbridgeapp.feature.planner.domain.model.TaskPriority
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudyPlanPreviewCard(
     plan: GeneratedStudyPlan,
@@ -54,8 +65,27 @@ fun StudyPlanPreviewCard(
     modifier: Modifier = Modifier,
     isAccepted: Boolean = false,
     isRejected: Boolean = false,
-    isInteractive: Boolean = true
+    isInteractive: Boolean = true,
+    onEditSession: ((ProposedStudySession) -> Unit)? = null
 ) {
+    var editingSession by remember { mutableStateOf<ProposedStudySession?>(null) }
+
+    val statusLabel = when {
+        isAccepted -> "ACCEPTED"
+        isRejected -> "REJECTED"
+        else -> plan.status.uppercase(Locale.US).ifBlank { "DRAFT" }
+    }
+    val statusContainerColor = when (statusLabel) {
+        "ACCEPTED" -> MaterialTheme.colorScheme.secondaryContainer
+        "REJECTED" -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val statusContentColor = when (statusLabel) {
+        "ACCEPTED" -> MaterialTheme.colorScheme.onSecondaryContainer
+        "REJECTED" -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
     CalmWeekCard(
         modifier = modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -94,6 +124,41 @@ fun StudyPlanPreviewCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
+                SessionMetaBadge(
+                    text = statusLabel,
+                    containerColor = statusContainerColor,
+                    contentColor = statusContentColor
+                )
+            }
+
+            if (!plan.subject.isNullOrBlank() || !plan.units.isNullOrBlank() || !plan.examDate.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    plan.subject?.takeIf { it.isNotBlank() }?.let { subject ->
+                        SessionMetaBadge(
+                            text = subject,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    plan.units?.takeIf { it.isNotBlank() }?.let { units ->
+                        SessionMetaBadge(
+                            text = units,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    plan.examDate?.takeIf { it.isNotBlank() }?.let { examDate ->
+                        SessionMetaBadge(
+                            text = "Exam: ${DateUtils.formatDateForDisplay(examDate)}",
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -103,6 +168,15 @@ fun StudyPlanPreviewCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            plan.explanation?.takeIf { it.isNotBlank() && it != plan.summary }?.let { note ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -114,10 +188,13 @@ fun StudyPlanPreviewCard(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             } else {
+                val editable = isInteractive && !isAccepted && !isRejected && !isLoading
                 plan.sessions.forEach { session ->
                     ProposedSessionItem(
                         session = session,
-                        canRemove = isInteractive && !isAccepted && !isRejected && !isLoading,
+                        canEdit = editable && onEditSession != null,
+                        canRemove = editable,
+                        onEdit = { editingSession = session },
                         onRemove = { onRemoveSession(session.temporaryId) }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -199,13 +276,26 @@ fun StudyPlanPreviewCard(
             }
         }
     }
+
+    editingSession?.let { target ->
+        EditProposedSessionDialog(
+            session = target,
+            onDismiss = { editingSession = null },
+            onSave = { updated ->
+                onEditSession?.invoke(updated)
+                editingSession = null
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProposedSessionItem(
     session: ProposedStudySession,
+    canEdit: Boolean,
     canRemove: Boolean,
+    onEdit: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -279,6 +369,20 @@ private fun ProposedSessionItem(
                 }
             }
 
+            if (canEdit) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit session",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
             if (canRemove) {
                 IconButton(
                     onClick = onRemove,
@@ -294,6 +398,90 @@ private fun ProposedSessionItem(
             }
         }
     }
+}
+
+@Composable
+private fun EditProposedSessionDialog(
+    session: ProposedStudySession,
+    onDismiss: () -> Unit,
+    onSave: (ProposedStudySession) -> Unit
+) {
+    var title by remember { mutableStateOf(session.title) }
+    var date by remember { mutableStateOf(session.date) }
+    var startTime by remember { mutableStateOf(session.startTime) }
+    var durationText by remember { mutableStateOf(session.durationMinutes.toString()) }
+    var priority by remember { mutableStateOf(session.priority) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Proposed Session") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Session Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = date,
+                        onValueChange = { date = it },
+                        label = { Text("Date (YYYY-MM-DD)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = startTime,
+                        onValueChange = { startTime = it },
+                        label = { Text("Start (HH:mm)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = durationText,
+                    onValueChange = { durationText = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Duration (minutes)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TaskPriority.entries.forEach { option ->
+                        FilterChip(
+                            selected = priority == option,
+                            onClick = { priority = option },
+                            label = { Text(option.label) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val mins = durationText.toIntOrNull()?.coerceIn(5, 360) ?: session.durationMinutes
+                    onSave(
+                        session.copy(
+                            title = title.trim().ifBlank { session.title },
+                            date = date.trim().ifBlank { session.date },
+                            startTime = startTime.trim().ifBlank { session.startTime },
+                            durationMinutes = mins,
+                            priority = priority
+                        )
+                    )
+                }
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

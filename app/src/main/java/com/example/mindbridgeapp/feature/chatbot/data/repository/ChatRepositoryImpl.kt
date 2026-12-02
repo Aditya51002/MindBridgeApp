@@ -9,14 +9,15 @@ import com.example.mindbridgeapp.feature.chatbot.data.mapper.toDomain
 import com.example.mindbridgeapp.feature.chatbot.data.remote.AIApiService
 import com.example.mindbridgeapp.feature.chatbot.data.remote.ContextPayloadDto
 import com.example.mindbridgeapp.feature.chatbot.data.remote.CreateConversationRequest
-import com.example.mindbridgeapp.feature.chatbot.data.remote.MockAIGateway
 import com.example.mindbridgeapp.feature.chatbot.data.remote.SendMessageRequest
 import com.example.mindbridgeapp.feature.chatbot.domain.context.ChatContextBuilder
 import com.example.mindbridgeapp.feature.chatbot.domain.model.ChatContextPreferences
 import com.example.mindbridgeapp.feature.chatbot.domain.model.ChatMessage
 import com.example.mindbridgeapp.feature.chatbot.domain.model.Conversation
+import com.example.mindbridgeapp.feature.chatbot.domain.model.ConversationType
 import com.example.mindbridgeapp.feature.chatbot.domain.model.MessageRole
 import com.example.mindbridgeapp.feature.chatbot.domain.repository.ChatRepository
+import com.example.mindbridgeapp.feature.chatbot.domain.safety.AISafetyEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -34,9 +35,12 @@ class ChatRepositoryImpl @Inject constructor(
     private val contextBuilder: ChatContextBuilder
 ) : ChatRepository {
 
-    override fun getConversations(userId: String): Flow<List<Conversation>> {
+    override fun getConversations(
+        userId: String,
+        conversationType: ConversationType
+    ): Flow<List<Conversation>> {
         if (userId.isBlank()) return flowOf(emptyList())
-        return chatDao.getConversationsForUser(userId).map { list ->
+        return chatDao.getConversationsForUserByType(userId, conversationType.value).map { list ->
             list.map { it.toDomain() }
         }
     }
@@ -50,31 +54,38 @@ class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun createConversation(
         userId: String,
-        initialTitle: String?
+        initialTitle: String?,
+        conversationType: ConversationType
     ): Result<Conversation> {
         if (userId.isBlank()) return Result.Error(message = "User is not authenticated.")
         return withContext(Dispatchers.IO) {
             try {
                 val now = System.currentTimeMillis()
-                val title = initialTitle ?: "Wellness Chat"
-                val conversationId = UUID.randomUUID().toString()
+                val title = initialTitle ?: if (conversationType == ConversationType.STUDY_PLANNER) {
+                    "Study Plan Session"
+                } else {
+                    "Wellness Chat"
+                }
+                val remoteId = try {
+                    val res = apiService.createConversation(
+                        CreateConversationRequest(title = title, type = conversationType.value)
+                    )
+                    if (res.isSuccessful) res.body()?.id else null
+                } catch (_: Throwable) {
+                    null
+                }
+                val conversationId = remoteId ?: UUID.randomUUID().toString()
 
                 val entity = ConversationEntity(
                     id = conversationId,
                     userId = userId,
                     title = title,
                     createdAt = now,
-                    updatedAt = now
+                    updatedAt = now,
+                    conversationType = conversationType.value
                 )
 
                 chatDao.insertConversation(entity)
-
-                // Attempt remote creation safely
-                try {
-                    apiService.createConversation(CreateConversationRequest(title))
-                } catch (_: Throwable) {
-                    // Offline fallback
-                }
 
                 Result.Success(entity.toDomain())
             } catch (e: Throwable) {
@@ -116,48 +127,95 @@ class ChatRepositoryImpl @Inject constructor(
                     chatDao.updateConversation(conversation.copy(updatedAt = now))
                 }
 
-                // Build context summary
-                val contextSummary = try {
-                    contextBuilder.buildContextSummary(
+                if (AISafetyEngine.isCrisisMessage(content)) {
+                    val crisisMsg = ChatMessageEntity(
+                        id = UUID.randomUUID().toString(),
+                        conversationId = conversationId,
                         userId = userId,
-                        preferences = contextPreferences,
-                        todayLocalDate = DateUtils.getTodayLocalDate()
+                        role = MessageRole.ASSISTANT.value,
+                        content = AISafetyEngine.getCrisisResponse(),
+                        createdAt = System.currentTimeMillis()
                     )
-                } catch (_: Throwable) {
-                    null
+                    chatDao.insertMessage(crisisMsg)
+                    return@withContext Result.Success(crisisMsg.toDomain())
                 }
 
-                var assistantContent: String? = null
+                val requestBody = SendMessageRequest(
+                    content = content.trim(),
+                    context = ContextPayloadDto(
+                        includeMoodSummary = contextPreferences.includeMoodSummary,
+                        includeAssessmentSummary = contextPreferences.includeAssessmentSummary,
+                        includeStudySummary = contextPreferences.includeStudySummary
+                    )
+                )
 
-                // Attempt API Call safely
-                try {
-                    val apiResponse = apiService.sendMessage(
-                        conversationId = conversationId,
-                        request = SendMessageRequest(
-                            content = content.trim(),
-                            context = ContextPayloadDto(
-                                includeMoodSummary = contextPreferences.includeMoodSummary,
-                                includeAssessmentSummary = contextPreferences.includeAssessmentSummary,
-                                includeStudySummary = contextPreferences.includeStudySummary
+                var activeConversationId = conversationId
+                var apiResponse = try {
+                    apiService.sendMessage(
+                        conversationId = activeConversationId,
+                        request = requestBody
+                    )
+                } catch (e: Throwable) {
+                    return@withContext Result.Error(
+                        e,
+                        "Unable to reach CalmWeek AI. Please check your internet connection."
+                    )
+                }
+
+                // Recover when sending to a locally-created/offline conversation not yet on the server
+                if (apiResponse.code() == 404) {
+                    val localConv = chatDao.getConversationById(activeConversationId, userId).first()
+                    val remoteConvRes = try {
+                        apiService.createConversation(
+                            CreateConversationRequest(
+                                title = localConv?.title ?: "Wellness Chat",
+                                type = localConv?.conversationType ?: ConversationType.WELLNESS.value
                             )
                         )
-                    )
-                    if (apiResponse.isSuccessful && apiResponse.body() != null) {
-                        assistantContent = apiResponse.body()!!.message.content
+                    } catch (_: Throwable) {
+                        null
                     }
-                } catch (_: Throwable) {
-                    // Network unavailable or server error -> fallback
+                    val remoteId = if (remoteConvRes?.isSuccessful == true) remoteConvRes.body()?.id else null
+                    if (!remoteId.isNullOrBlank()) {
+                        val oldId = activeConversationId
+                        activeConversationId = remoteId
+                        if (localConv != null) {
+                            chatDao.insertConversation(localConv.copy(id = remoteId, updatedAt = System.currentTimeMillis()))
+                            chatDao.reassignMessagesConversationId(oldId, remoteId)
+                            chatDao.deleteConversation(oldId, userId)
+                        }
+                        apiResponse = try {
+                            apiService.sendMessage(conversationId = remoteId, request = requestBody)
+                        } catch (e: Throwable) {
+                            return@withContext Result.Error(
+                                e,
+                                "Unable to reach CalmWeek AI. Please check your internet connection."
+                            )
+                        }
+                    }
                 }
 
-                // If API didn't return content, use MockAIGateway / SafetyEngine
-                if (assistantContent.isNullOrBlank()) {
-                    assistantContent = MockAIGateway.generateResponse(content.trim(), contextSummary)
+                if (apiResponse.code() == 401) {
+                    return@withContext Result.Error(
+                        message = "Your session is not authorized for online AI. Please sign in again."
+                    )
                 }
 
-                val assistantMsgId = UUID.randomUUID().toString()
+                if (!apiResponse.isSuccessful || apiResponse.body() == null) {
+                    return@withContext Result.Error(
+                        message = "CalmWeek AI request failed (HTTP ${apiResponse.code()}). Please try again."
+                    )
+                }
+
+                val body = apiResponse.body()!!
+                val assistantContent = body.message.content
+                if (assistantContent.isBlank()) {
+                    return@withContext Result.Error(message = "CalmWeek AI returned an empty response.")
+                }
+
                 val assistantMessageEntity = ChatMessageEntity(
-                    id = assistantMsgId,
-                    conversationId = conversationId,
+                    id = body.message.id.ifBlank { UUID.randomUUID().toString() },
+                    conversationId = activeConversationId,
                     userId = userId,
                     role = MessageRole.ASSISTANT.value,
                     content = assistantContent,

@@ -1,11 +1,14 @@
 package com.example.mindbridgeapp.feature.chatbot.data.remote
 
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PATCH
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface AIApiService {
 
@@ -15,7 +18,9 @@ interface AIApiService {
     ): Response<ConversationDto>
 
     @GET("api/v1/ai/conversations")
-    suspend fun getConversations(): Response<List<ConversationDto>>
+    suspend fun getConversations(
+        @Query("type") type: String? = null
+    ): Response<List<ConversationDto>>
 
     @GET("api/v1/ai/conversations/{conversationId}/messages")
     suspend fun getMessages(
@@ -37,4 +42,16 @@ interface AIApiService {
     suspend fun generateStudyPlan(
         @Body request: GeneratePlanRequest
     ): Response<GeneratePlanResponse>
+
+    @PATCH("api/v1/planner/study-plans/{planId}")
+    suspend fun updateStudyPlan(
+        @Path("planId") planId: String,
+        @Body request: StudyPlanUpdateRequest
+    ): Response<ResponseBody>
+
+    @PATCH("api/v1/planner/study-plans/{planId}")
+    suspend fun updateStudyPlanStatus(
+        @Path("planId") planId: String,
+        @Body request: StudyPlanStatusUpdateRequest
+    ): Response<ResponseBody>
 }

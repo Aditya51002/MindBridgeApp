@@ -4,7 +4,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class CreateConversationRequest(
-    val title: String? = null
+    val title: String? = null,
+    val type: String = "WELLNESS"
 )
 
 @Serializable
@@ -13,7 +14,8 @@ data class ConversationDto(
     val userId: String,
     val title: String,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    val type: String? = null
 )
 
 @Serializable

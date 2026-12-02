@@ -63,7 +63,7 @@ class AuthValidationTest {
     fun register_withShortPassword_returnsError() = runTest {
         val result = registerUseCase("Alex Student", "alex@example.com", "short", "short", true).first()
         assertTrue(result is AuthResult.Error)
-        assertEquals("Password must be at least 8 characters.", (result as AuthResult.Error).message)
+        assertEquals("Password must be between 8 and 128 characters.", (result as AuthResult.Error).message)
     }
 
     @Test

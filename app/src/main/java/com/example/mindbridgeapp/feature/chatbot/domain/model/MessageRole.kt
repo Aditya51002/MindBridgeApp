@@ -22,13 +22,25 @@ data class ChatMessage(
     val isError: Boolean = false
 )
 
+enum class ConversationType(val value: String) {
+    WELLNESS("WELLNESS"),
+    STUDY_PLANNER("STUDY_PLANNER");
+
+    companion object {
+        fun fromValue(value: String?): ConversationType {
+            return entries.find { it.value.equals(value, ignoreCase = true) } ?: WELLNESS
+        }
+    }
+}
+
 data class Conversation(
     val id: String,
     val userId: String,
     val title: String,
     val createdAt: Long,
     val updatedAt: Long,
-    val lastMessagePreview: String? = null
+    val lastMessagePreview: String? = null,
+    val conversationType: ConversationType = ConversationType.WELLNESS
 )
 
 data class ChatContextPreferences(

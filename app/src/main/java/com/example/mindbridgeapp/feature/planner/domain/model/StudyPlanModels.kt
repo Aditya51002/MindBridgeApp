@@ -56,5 +56,9 @@ data class GeneratedStudyPlan(
     val title: String,
     val summary: String,
     val status: String,
-    val sessions: List<ProposedStudySession>
+    val sessions: List<ProposedStudySession>,
+    val subject: String? = null,
+    val units: String? = null,
+    val examDate: String? = null,
+    val explanation: String? = null
 )

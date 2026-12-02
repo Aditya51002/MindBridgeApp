@@ -15,6 +15,7 @@ sealed class ScreenRoute(val route: String, val title: String) {
         fun createRoute(assessmentId: String): String = "assessment_result?assessmentId=$assessmentId"
     }
     data object AssessmentHistory : ScreenRoute("assessment_history", "Assessment History")
+    data object LearningProfile : ScreenRoute("learning_profile", "Learning Profile")
     data object PlannerDashboard : ScreenRoute("planner_dashboard", "Smart Study Planner")
     data object StudySession : ScreenRoute("study_session", "Study Session") {
         fun createRoute(taskId: String? = null, taskTitle: String? = null): String {
@@ -26,6 +27,7 @@ sealed class ScreenRoute(val route: String, val title: String) {
     data object StudyHistory : ScreenRoute("study_history", "Study History")
     data object Insights : ScreenRoute("insights", "Wellness Insights")
     data object AISupport : ScreenRoute("ai_support", "AI Companion")
+    data object AIStudyPlanner : ScreenRoute("ai_study_planner", "AI Study Planner")
     data object CalmCorner : ScreenRoute("calm_corner", "Calm Corner")
     data object ExamJournal : ScreenRoute("exam_journal", "Exam Stress Journal")
     data object Notifications : ScreenRoute("notifications", "Notifications")

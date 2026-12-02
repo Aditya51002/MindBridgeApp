@@ -40,7 +40,7 @@ import com.example.mindbridgeapp.data.local.entity.WellnessRecommendationEntity
         JournalEntryEntity::class,
         PendingSyncEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class CalmWeekDatabase : RoomDatabase() {
@@ -302,6 +302,17 @@ abstract class CalmWeekDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_sync_outbox_userId` ON `pending_sync_outbox` (`userId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_sync_outbox_status` ON `pending_sync_outbox` (`status`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_sync_outbox_entityType_entityId` ON `pending_sync_outbox` (`entityType`, `entityId`)")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `chat_conversations` ADD COLUMN `conversationType` TEXT NOT NULL DEFAULT 'WELLNESS'"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_chat_conversations_userId_conversationType` ON `chat_conversations` (`userId`, `conversationType`)"
+                )
             }
         }
     }

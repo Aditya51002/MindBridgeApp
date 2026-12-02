@@ -10,6 +10,8 @@ import com.example.mindbridgeapp.feature.chatbot.data.repository.ChatRepositoryI
 import com.example.mindbridgeapp.feature.chatbot.domain.repository.ChatRepository
 import com.example.mindbridgeapp.feature.mood.data.repository.MoodRepositoryImpl
 import com.example.mindbridgeapp.feature.mood.domain.repository.MoodRepository
+import com.example.mindbridgeapp.feature.learningprofile.data.repository.LearningProfileRepositoryImpl
+import com.example.mindbridgeapp.feature.learningprofile.domain.repository.LearningProfileRepository
 import com.example.mindbridgeapp.feature.planner.data.repository.PlannerRepositoryImpl
 import com.example.mindbridgeapp.feature.planner.data.repository.StudyPlanRepositoryImpl
 import com.example.mindbridgeapp.feature.planner.data.repository.TimerPreferencesRepositoryImpl
@@ -49,6 +51,12 @@ abstract class DomainModule {
     abstract fun bindAssessmentRepository(
         impl: AssessmentRepositoryImpl
     ): AssessmentRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindLearningProfileRepository(
+        impl: LearningProfileRepositoryImpl
+    ): LearningProfileRepository
 
     @Binds
     @Singleton

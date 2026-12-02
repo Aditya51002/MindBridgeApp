@@ -25,6 +25,9 @@ interface ChatDao {
     @Query("SELECT * FROM chat_conversations WHERE userId = :userId ORDER BY updatedAt DESC")
     fun getConversationsForUser(userId: String): Flow<List<ConversationEntity>>
 
+    @Query("SELECT * FROM chat_conversations WHERE userId = :userId AND conversationType = :conversationType ORDER BY updatedAt DESC")
+    fun getConversationsForUserByType(userId: String, conversationType: String): Flow<List<ConversationEntity>>
+
     @Query("SELECT * FROM chat_conversations WHERE id = :conversationId AND userId = :userId LIMIT 1")
     fun getConversationById(conversationId: String, userId: String): Flow<ConversationEntity?>
 
@@ -40,4 +43,7 @@ interface ChatDao {
 
     @Query("DELETE FROM chat_messages WHERE conversationId = :conversationId")
     fun deleteMessagesForConversation(conversationId: String)
+
+    @Query("UPDATE chat_messages SET conversationId = :newConversationId WHERE conversationId = :oldConversationId")
+    fun reassignMessagesConversationId(oldConversationId: String, newConversationId: String)
 }

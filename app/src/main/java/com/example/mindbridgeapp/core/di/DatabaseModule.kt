@@ -51,7 +51,8 @@ object DatabaseModule {
                 CalmWeekDatabase.MIGRATION_3_4,
                 CalmWeekDatabase.MIGRATION_4_5,
                 CalmWeekDatabase.MIGRATION_5_6,
-                CalmWeekDatabase.MIGRATION_6_7
+                CalmWeekDatabase.MIGRATION_6_7,
+                CalmWeekDatabase.MIGRATION_7_8
             )
             .fallbackToDestructiveMigration()
             .build()
